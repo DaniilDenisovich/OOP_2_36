@@ -27,10 +27,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GameEngineTest {
 
+    private Player selectNextActor(GameState state) {
+        if (state.getPhase() == GameState.Phase.DISCARD_ON_SEVEN) {
+            for (Player p : state.getPlayers()) {
+                if (p.getTotalCards() > 7) {
+                    return p;
+                }
+            }
+        }
+        return state.getCurrentPlayer();
+    }
+
     private void completeInitialSetupWithBot(GameEngine engine) {
         SimpleBotController bot = new SimpleBotController();
         while (engine.getState().getPhase() == GameState.Phase.INITIAL_SETUP) {
-            Player current = engine.getState().getCurrentPlayer();
+            Player current = selectNextActor(engine.getState());
             engine.applyMove(bot.chooseMove(engine.getState(), current));
         }
     }
@@ -41,10 +52,9 @@ class GameEngineTest {
         List<GameEvent> rollEvents = engine.applyMove(new Move.RollDice(currentId));
         if (engine.getState().getPhase() == GameState.Phase.DISCARD_ON_SEVEN) {
             SimpleBotController bot = new SimpleBotController();
-            for (Player p : engine.getState().getPlayers()) {
-                if (p.getTotalCards() > 7) {
-                    engine.applyMove(bot.chooseMove(engine.getState(), p));
-                }
+            while (engine.getState().getPhase() == GameState.Phase.DISCARD_ON_SEVEN) {
+                Player discarder = selectNextActor(engine.getState());
+                engine.applyMove(bot.chooseMove(engine.getState(), discarder));
             }
         }
         if (engine.getState().getPhase() == GameState.Phase.MOVE_ROBBER) {
@@ -250,7 +260,6 @@ class GameEngineTest {
                 .findFirst()
                 .orElseThrow();
 
-        // Очищаем ресурсы у p1, чтобы проверить отказ без ресурсов
         for (Resource r : Resource.values()) {
             int count = p1.getResourceCount(r);
             if (count > 0) {
@@ -312,7 +321,6 @@ class GameEngineTest {
         Vertex replaced = new Vertex(ownedVertex.getId(), PortType.SHEEP_2_TO_1);
         replaced.placeBuilding(1, prevBuilding);
 
-        // Обновляем узел через рефлексию или проверяем getBestTradeRate/обмен при наличии порта
         p1.addResource(Resource.SHEEP, 2);
         int wheatBefore = p1.getResourceCount(Resource.WHEAT);
         if (p1.getResourceCount(Resource.SHEEP) >= 4) {
@@ -425,8 +433,8 @@ class GameEngineTest {
         int steps = 0;
 
         while (engine.getState().getPhase() != GameState.Phase.FINISHED && steps < safetyCap) {
-            Player current = engine.getState().getCurrentPlayer();
-            Move move = bot.chooseMove(engine.getState(), current);
+            Player actor = selectNextActor(engine.getState());
+            Move move = bot.chooseMove(engine.getState(), actor);
             engine.applyMove(move);
             steps++;
         }
