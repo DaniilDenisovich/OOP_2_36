@@ -24,6 +24,7 @@ public class Player {
         if (id <= 0) {
             throw new IllegalArgumentException("ID игрока должен быть положительным: " + id);
         }
+        this.id = id;
         this.name = Objects.requireNonNull(name, "Имя игрока не может быть null");
         for (Resource resource : Resource.values()) {
             hand.put(resource, 0);
