@@ -109,22 +109,24 @@ public class BoardFactory {
     }
 
     private List<Resource> createShuffledResources(Random random) {
+        // Ровно 19 клеток: 4 WOOD + 4 BRICK + 4 SHEEP + 3 WHEAT + 3 ORE + 1 пустыня (null) = 19
         List<Resource> pool = new ArrayList<>(19);
         for (int i = 0; i < 4; i++) {
             pool.add(Resource.WOOD);
             pool.add(Resource.BRICK);
             pool.add(Resource.SHEEP);
-            pool.add(Resource.WHEAT);
         }
         for (int i = 0; i < 3; i++) {
+            pool.add(Resource.WHEAT);
             pool.add(Resource.ORE);
         }
-        pool.add(null); // Пустыня
+        pool.add(null);
         Collections.shuffle(pool, random);
         return pool;
     }
 
     private List<Integer> createShuffledNumberTokens(Random random) {
+        // Ровно 18 жетонов чисел для 18 не-пустынных гексов
         List<Integer> tokens = new ArrayList<>(List.of(
                 2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12
         ));
@@ -156,13 +158,8 @@ public class BoardFactory {
     }
 
     private void assignPortsToBoundaryVertices(List<Vertex> vertices, List<Edge> edges, Random random) {
-        // Подсчитываем, сколько гексов примыкает к каждому узлу: краевые узлы имеют степень < 3
-        int[] hexDegree = new int[vertices.size()];
-        // Чтобы быстро найти краевые пары узлов, соберём граничные узлы в порядке обхода периметра
         List<Integer> boundaryVertices = new ArrayList<>();
         for (int i = 0; i < vertices.size(); i++) {
-            // У всех 54 узлов в стандартном острове 19 гексов степень в графе рёбер 2 или 3;
-            // выберем узлы с наименьшими/крайними ID среди тех, у кого ровно 2 инцидентных ребра
             int incidentCount = 0;
             for (Edge e : edges) {
                 if (e.connects(i)) {
@@ -177,7 +174,6 @@ public class BoardFactory {
         List<PortType> shuffledPorts = new ArrayList<>(STANDARD_PORTS);
         Collections.shuffle(shuffledPorts, random);
 
-        // Назначаем порты парам узлов вдоль границы
         int portIdx = 0;
         for (int i = 0; i + 1 < boundaryVertices.size() && portIdx < shuffledPorts.size(); i += 2) {
             int v1 = boundaryVertices.get(i);
