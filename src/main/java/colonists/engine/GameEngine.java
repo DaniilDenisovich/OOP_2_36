@@ -30,7 +30,7 @@ import java.util.Set;
  */
 public class GameEngine {
 
-    public static final int DEFAULT_VICTORY_POINTS = 10;
+    public static final int DEFAULT_VICTORY_POINTS = 5;
     public static final int BANK_TRADE_RATE = 4;
 
     private final Random random;

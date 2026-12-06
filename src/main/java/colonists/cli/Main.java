@@ -17,8 +17,6 @@ import java.util.Scanner;
  */
 public class Main {
 
-    private static final int MAX_MOVES_SAFETY_LIMIT = 2000;
-
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
         System.out.println("=== КОЛОНИЗАТОРЫ: ОСТРОВ, РЕСУРСЫ, ОБМЕН ===");
@@ -56,8 +54,7 @@ public class Main {
 
         printEvent(engine.startGameEvent());
 
-        int movesCount = 0;
-        while (engine.getState().getPhase() != GameState.Phase.FINISHED && movesCount < MAX_MOVES_SAFETY_LIMIT) {
+        while (engine.getState().getPhase() != GameState.Phase.FINISHED) {
             GameState state = engine.getState();
             Player currentPlayer = state.getCurrentPlayer();
             GameController controller = controllers.get(currentPlayer.getId());
@@ -68,7 +65,6 @@ public class Main {
                 for (GameEvent event : events) {
                     printEvent(event);
                 }
-                movesCount++;
             } catch (InvalidMoveException | IllegalArgumentException ex) {
                 System.out.println("Ошибка хода: " + ex.getMessage());
                 if (!humanFirstPlayer) {
@@ -91,7 +87,11 @@ public class Main {
             System.out.println("Игрок #" + player.getId() + " (" + player.getName() + "): "
                     + vp + " очков | карт в руке: " + player.getTotalCards());
         }
-        System.out.println("Победитель: игрок #" + engine.getState().getWinnerPlayerId()
+        Integer winnerId = engine.getState().getWinnerPlayerId();
+        String winnerLabel = (winnerId != null)
+                ? "игрок #" + winnerId
+                : "не определён";
+        System.out.println("Победитель: " + winnerLabel
                 + " | Всего ходов: " + engine.getState().getMoveHistory().size());
     }
 }
