@@ -27,22 +27,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GameEngineTest {
 
-    private Player selectNextActor(GameState state) {
-        if (state.getPhase() == GameState.Phase.DISCARD_ON_SEVEN) {
-            for (Player p : state.getPlayers()) {
-                if (p.getTotalCards() > 7) {
-                    return p;
-                }
-            }
-        }
-        return state.getCurrentPlayer();
-    }
-
     private void completeInitialSetupWithBot(GameEngine engine) {
         SimpleBotController bot = new SimpleBotController();
         while (engine.getState().getPhase() == GameState.Phase.INITIAL_SETUP) {
-            Player current = selectNextActor(engine.getState());
-            engine.applyMove(bot.chooseMove(engine.getState(), current));
+            Player actor = engine.getState().getPlayerById(engine.getExpectedActorId());
+            engine.applyMove(bot.chooseMove(engine.getState(), actor));
         }
     }
 
@@ -50,10 +39,11 @@ class GameEngineTest {
         completeInitialSetupWithBot(engine);
         int currentId = engine.getState().getCurrentPlayer().getId();
         List<GameEvent> rollEvents = engine.applyMove(new Move.RollDice(currentId));
+
         if (engine.getState().getPhase() == GameState.Phase.DISCARD_ON_SEVEN) {
             SimpleBotController bot = new SimpleBotController();
             while (engine.getState().getPhase() == GameState.Phase.DISCARD_ON_SEVEN) {
-                Player discarder = selectNextActor(engine.getState());
+                Player discarder = engine.getState().getPlayerById(engine.getExpectedActorId());
                 engine.applyMove(bot.chooseMove(engine.getState(), discarder));
             }
         }
@@ -65,8 +55,24 @@ class GameEngineTest {
                     .orElseThrow();
             engine.applyMove(new Move.MoveRobber(currentId, targetHex, null));
         }
+
         assertNotNull(rollEvents);
         assertEquals(GameState.Phase.MAIN_ACTIONS, engine.getState().getPhase());
+    }
+
+    private void clearHand(Player player) {
+        for (Resource r : Resource.values()) {
+            int count = player.getResourceCount(r);
+            if (count > 0) {
+                player.removeResource(r, count);
+            }
+        }
+    }
+
+    private void grantResources(Player player, Map<Resource, Integer> resources) {
+        for (Map.Entry<Resource, Integer> entry : resources.entrySet()) {
+            player.addResource(entry.getKey(), entry.getValue());
+        }
     }
 
     private int findFreeEdgeConnectedTo(Board board, int vertexId) {
@@ -76,16 +82,6 @@ class GameEngineTest {
             }
         }
         throw new IllegalStateException("Нет свободного ребра у узла " + vertexId);
-    }
-
-    private int findFreeVertexConnectedToEdge(Board board, Edge edge) {
-        if (!board.getVertex(edge.getVertexA()).isOccupied()) {
-            return edge.getVertexA();
-        }
-        if (!board.getVertex(edge.getVertexB()).isOccupied()) {
-            return edge.getVertexB();
-        }
-        throw new IllegalStateException("Оба конца ребра заняты");
     }
 
     @Test
@@ -138,65 +134,55 @@ class GameEngineTest {
 
     @Test
     void diceRollDistributesSettlementAndCityIncomeAndSkipsRobberHex() {
-        GameEngine engine = new GameEngine(42L, List.of("P1", "P2"));
-        completeInitialSetupWithBot(engine);
+        long seedForSix = findSeedForDiceSum(6);
 
-        Board board = engine.getState().getBoard();
-        Hex targetHex = board.getHexes().values().stream()
-                .filter(h -> !h.isDesert())
+        // Партия 1: разбойник стоит на пустыне, выбранный гекс с числом 6 приносит доход
+        GameEngine unblocked = new GameEngine(seedForSix, List.of("P1", "P2"));
+        completeInitialSetupWithBot(unblocked);
+        Board b1 = unblocked.getState().getBoard();
+        Hex hex = b1.getHexes().values().stream()
+                .filter(h -> !h.isDesert() && h.getNumberToken() == 6)
                 .findFirst()
                 .orElseThrow();
+        int hexId = hex.getId();
+        Resource res = hex.getResource();
 
-        int targetToken = targetHex.getNumberToken();
-        long matchingSeed = findSeedForDiceSum(targetToken);
+        List<Integer> freeVertices = hex.getVertexIds().stream()
+                .filter(vId -> !b1.getVertex(vId).isOccupied())
+                .toList();
+        int settlementVertexId = freeVertices.get(0);
+        int cityVertexId = freeVertices.get(1);
 
-        GameEngine testEngine = new GameEngine(matchingSeed, List.of("P1", "P2"));
-        completeInitialSetupWithBot(testEngine);
+        b1.getVertex(settlementVertexId).placeBuilding(1, BuildingType.SETTLEMENT);
+        b1.getVertex(cityVertexId).placeBuilding(2, BuildingType.CITY);
 
-        Board tBoard = testEngine.getState().getBoard();
-        Hex tHex = tBoard.getHexes().values().stream()
-                .filter(h -> !h.isDesert() && h.getNumberToken() == targetToken)
-                .findFirst()
-                .orElseThrow();
+        int expectedP1FromHex = hexIncomeForPlayer(b1, hexId, 1);
+        int expectedP2FromHex = hexIncomeForPlayer(b1, hexId, 2);
+        assertTrue(expectedP1FromHex >= 1);
+        assertTrue(expectedP2FromHex >= 2);
 
-        if (tBoard.getRobberHexId() == tHex.getId()) {
-            int otherHex = tBoard.getHexes().keySet().stream()
-                    .filter(id -> id != tHex.getId())
-                    .findFirst()
-                    .orElseThrow();
-            tBoard.setRobberHexId(otherHex);
-        }
+        int p1BeforeUnblocked = unblocked.getState().getPlayerById(1).getResourceCount(res);
+        int p2BeforeUnblocked = unblocked.getState().getPlayerById(2).getResourceCount(res);
+        unblocked.applyMove(new Move.RollDice(1));
+        int p1GainUnblocked = unblocked.getState().getPlayerById(1).getResourceCount(res) - p1BeforeUnblocked;
+        int p2GainUnblocked = unblocked.getState().getPlayerById(2).getResourceCount(res) - p2BeforeUnblocked;
 
-        int settlementVertexId = -1;
-        int cityVertexId = -1;
-        for (int vId : tHex.getVertexIds()) {
-            Vertex v = tBoard.getVertex(vId);
-            if (!v.isOccupied()) {
-                boolean hasOccupiedNeighbor = tBoard.getAdjacentVertexIds(vId).stream()
-                        .anyMatch(n -> tBoard.getVertex(n).isOccupied());
-                if (!hasOccupiedNeighbor) {
-                    if (settlementVertexId == -1) {
-                        settlementVertexId = vId;
-                        v.placeBuilding(1, BuildingType.SETTLEMENT);
-                    } else if (cityVertexId == -1) {
-                        cityVertexId = vId;
-                        v.placeBuilding(2, BuildingType.CITY);
-                        break;
-                    }
-                }
-            }
-        }
+        // Партия 2: то же зерно и постройки, но на этом же гексе стоит разбойник
+        GameEngine blocked = new GameEngine(seedForSix, List.of("P1", "P2"));
+        completeInitialSetupWithBot(blocked);
+        Board b2 = blocked.getState().getBoard();
+        b2.getVertex(settlementVertexId).placeBuilding(1, BuildingType.SETTLEMENT);
+        b2.getVertex(cityVertexId).placeBuilding(2, BuildingType.CITY);
+        b2.setRobberHexId(hexId);
 
-        if (settlementVertexId != -1 && cityVertexId != -1) {
-            Resource res = tHex.getResource();
-            int p1Before = testEngine.getState().getPlayerById(1).getResourceCount(res);
-            int p2Before = testEngine.getState().getPlayerById(2).getResourceCount(res);
+        int p1BeforeBlocked = blocked.getState().getPlayerById(1).getResourceCount(res);
+        int p2BeforeBlocked = blocked.getState().getPlayerById(2).getResourceCount(res);
+        blocked.applyMove(new Move.RollDice(1));
+        int p1GainBlocked = blocked.getState().getPlayerById(1).getResourceCount(res) - p1BeforeBlocked;
+        int p2GainBlocked = blocked.getState().getPlayerById(2).getResourceCount(res) - p2BeforeBlocked;
 
-            testEngine.applyMove(new Move.RollDice(1));
-
-            assertTrue(testEngine.getState().getPlayerById(1).getResourceCount(res) >= p1Before + 1);
-            assertTrue(testEngine.getState().getPlayerById(2).getResourceCount(res) >= p2Before + 2);
-        }
+        assertEquals(expectedP1FromHex, p1GainUnblocked - p1GainBlocked);
+        assertEquals(expectedP2FromHex, p2GainUnblocked - p2GainBlocked);
     }
 
     @Test
@@ -206,24 +192,38 @@ class GameEngineTest {
         completeInitialSetupWithBot(engine);
 
         Player p1 = engine.getState().getPlayerById(1);
+        Player p2 = engine.getState().getPlayerById(2);
         p1.addResource(Resource.WOOD, 10);
-        int totalBeforeRoll = p1.getTotalCards();
-        assertTrue(totalBeforeRoll > 7);
-        int expectedDiscard = totalBeforeRoll / 2;
+        p2.addResource(Resource.BRICK, 10);
+
+        int p1TotalBefore = p1.getTotalCards();
+        int p2TotalBefore = p2.getTotalCards();
+        int p1ExpectedDiscard = p1TotalBefore / 2;
+        int p2ExpectedDiscard = p2TotalBefore / 2;
 
         engine.applyMove(new Move.RollDice(1));
         assertEquals(GameState.Phase.DISCARD_ON_SEVEN, engine.getState().getPhase());
+        assertEquals(1, engine.getExpectedActorId());
 
-        int wrongDiscard = Math.max(1, expectedDiscard - 1);
+        int wrongDiscard = Math.max(1, p1ExpectedDiscard - 1);
         assertThrows(InvalidMoveException.class,
                 () -> engine.applyMove(new Move.DiscardCards(1, Map.of(Resource.WOOD, wrongDiscard))));
 
-        Map<Resource, Integer> validDiscard = new EnumMap<>(Resource.class);
-        validDiscard.put(Resource.WOOD, expectedDiscard);
-        engine.applyMove(new Move.DiscardCards(1, validDiscard));
+        Map<Resource, Integer> p1Discard = new EnumMap<>(Resource.class);
+        p1Discard.put(Resource.WOOD, p1ExpectedDiscard);
+        engine.applyMove(new Move.DiscardCards(1, p1Discard));
 
-        assertEquals(totalBeforeRoll - expectedDiscard, p1.getTotalCards());
+        assertEquals(p1TotalBefore - p1ExpectedDiscard, p1.getTotalCards());
+        assertEquals(GameState.Phase.DISCARD_ON_SEVEN, engine.getState().getPhase());
+        assertEquals(2, engine.getExpectedActorId());
+
+        Map<Resource, Integer> p2Discard = new EnumMap<>(Resource.class);
+        p2Discard.put(Resource.BRICK, p2ExpectedDiscard);
+        engine.applyMove(new Move.DiscardCards(2, p2Discard));
+
+        assertEquals(p2TotalBefore - p2ExpectedDiscard, p2.getTotalCards());
         assertEquals(GameState.Phase.MOVE_ROBBER, engine.getState().getPhase());
+        assertEquals(1, engine.getExpectedActorId());
 
         int currentRobber = engine.getState().getBoard().getRobberHexId();
         assertThrows(InvalidMoveException.class,
@@ -246,52 +246,48 @@ class GameEngineTest {
         Player p1 = engine.getState().getPlayerById(1);
         Board board = engine.getState().getBoard();
 
-        Edge ownedEdge = board.getEdges().values().stream()
-                .filter(e -> Integer.valueOf(1).equals(e.getOwnerPlayerId()))
-                .findFirst()
-                .orElseThrow();
-
-        int sharedVertexId = !board.getVertex(ownedEdge.getVertexA()).isOccupied()
-                ? ownedEdge.getVertexA()
-                : ownedEdge.getVertexB();
-
-        int nextRoadEdgeId = board.getIncidentEdgeIds(sharedVertexId).stream()
-                .filter(id -> id != ownedEdge.getId() && !board.getEdge(id).isOccupied())
-                .findFirst()
-                .orElseThrow();
-
-        for (Resource r : Resource.values()) {
-            int count = p1.getResourceCount(r);
-            if (count > 0) {
-                p1.removeResource(r, count);
+        int nextRoadEdgeId = -1;
+        int nextSettlementVertexId = -1;
+        for (Edge ownedEdge : board.getEdges().values()) {
+            if (!Integer.valueOf(1).equals(ownedEdge.getOwnerPlayerId())) {
+                continue;
+            }
+            int midVertexId = !board.getVertex(ownedEdge.getVertexA()).isOccupied()
+                    ? ownedEdge.getVertexA()
+                    : ownedEdge.getVertexB();
+            for (int candidateEdgeId : board.getIncidentEdgeIds(midVertexId)) {
+                Edge candidateEdge = board.getEdge(candidateEdgeId);
+                if (candidateEdge.isOccupied()) {
+                    continue;
+                }
+                int farVertexId = candidateEdge.getOtherVertex(midVertexId);
+                if (!board.getVertex(farVertexId).isOccupied() && board.isDistanceRuleSatisfied(farVertexId)) {
+                    nextRoadEdgeId = candidateEdgeId;
+                    nextSettlementVertexId = farVertexId;
+                    break;
+                }
+            }
+            if (nextRoadEdgeId != -1) {
+                break;
             }
         }
-        assertThrows(InvalidMoveException.class, () -> engine.applyMove(new Move.BuildRoad(1, nextRoadEdgeId)));
+        assertTrue(nextRoadEdgeId != -1, "Должно найтись допустимое ребро и узел для постройки");
 
-        p1.addResource(Resource.WOOD, 1);
-        p1.addResource(Resource.BRICK, 1);
+        clearHand(p1);
+        int roadEdgeToTest = nextRoadEdgeId;
+        assertThrows(InvalidMoveException.class, () -> engine.applyMove(new Move.BuildRoad(1, roadEdgeToTest)));
+
+        grantResources(p1, BuildingType.ROAD.getCost());
         engine.applyMove(new Move.BuildRoad(1, nextRoadEdgeId));
         assertEquals(1, board.getEdge(nextRoadEdgeId).getOwnerPlayerId());
 
-        Edge newEdge = board.getEdge(nextRoadEdgeId);
-        int nextSettlementVertexId = findFreeVertexConnectedToEdge(board, newEdge);
-        boolean distanceOk = board.getAdjacentVertexIds(nextSettlementVertexId).stream()
-                .noneMatch(n -> board.getVertex(n).isOccupied());
+        grantResources(p1, BuildingType.SETTLEMENT.getCost());
+        engine.applyMove(new Move.BuildSettlement(1, nextSettlementVertexId));
+        assertEquals(BuildingType.SETTLEMENT, board.getVertex(nextSettlementVertexId).getBuilding());
 
-        if (distanceOk) {
-            p1.addResource(Resource.WOOD, 1);
-            p1.addResource(Resource.BRICK, 1);
-            p1.addResource(Resource.SHEEP, 1);
-            p1.addResource(Resource.WHEAT, 1);
-
-            engine.applyMove(new Move.BuildSettlement(1, nextSettlementVertexId));
-            assertEquals(BuildingType.SETTLEMENT, board.getVertex(nextSettlementVertexId).getBuilding());
-
-            p1.addResource(Resource.WHEAT, 2);
-            p1.addResource(Resource.ORE, 3);
-            engine.applyMove(new Move.BuildCity(1, nextSettlementVertexId));
-            assertEquals(BuildingType.CITY, board.getVertex(nextSettlementVertexId).getBuilding());
-        }
+        grantResources(p1, BuildingType.CITY.getCost());
+        engine.applyMove(new Move.BuildCity(1, nextSettlementVertexId));
+        assertEquals(BuildingType.CITY, board.getVertex(nextSettlementVertexId).getBuilding());
     }
 
     @Test
@@ -300,33 +296,42 @@ class GameEngineTest {
         enterMainActionsPhase(engine);
 
         Player p1 = engine.getState().getPlayerById(1);
+        Board board = engine.getState().getBoard();
+
+        // 1. Обмен с банком по курсу 4:1
+        clearHand(p1);
         p1.addResource(Resource.SHEEP, 4);
-        int oreBefore = p1.getResourceCount(Resource.ORE);
+        assertEquals(4, engine.getBestTradeRate(1, Resource.SHEEP));
 
         engine.applyMove(new Move.TradeWithBankOrPort(1, Resource.SHEEP, Resource.ORE));
-        assertEquals(oreBefore + 1, p1.getResourceCount(Resource.ORE));
+        assertEquals(0, p1.getResourceCount(Resource.SHEEP));
+        assertEquals(1, p1.getResourceCount(Resource.ORE));
 
-        int sheepLeft = p1.getResourceCount(Resource.SHEEP);
-        if (sheepLeft < 4) {
-            assertThrows(InvalidMoveException.class,
-                    () -> engine.applyMove(new Move.TradeWithBankOrPort(1, Resource.SHEEP, Resource.ORE)));
-        }
+        assertThrows(InvalidMoveException.class,
+                () -> engine.applyMove(new Move.TradeWithBankOrPort(1, Resource.SHEEP, Resource.ORE)));
 
-        Board board = engine.getState().getBoard();
-        Vertex ownedVertex = board.getVertices().values().stream()
-                .filter(v -> v.isOccupied() && Integer.valueOf(1).equals(v.getOwnerPlayerId()))
+        // 2. Обмен через реальный ресурсный порт 2:1 на поле
+        Vertex portVertex = board.getVertices().values().stream()
+                .filter(v -> !v.isOccupied() && v.getPort() != null && v.getPort().getRate() == 2)
                 .findFirst()
                 .orElseThrow();
-        BuildingType prevBuilding = ownedVertex.getBuilding();
-        Vertex replaced = new Vertex(ownedVertex.getId(), PortType.SHEEP_2_TO_1);
-        replaced.placeBuilding(1, prevBuilding);
+        PortType port = portVertex.getPort();
+        Resource giveRes = port.getSpecificResource();
+        Resource receiveRes = (giveRes == Resource.WHEAT) ? Resource.ORE : Resource.WHEAT;
 
-        p1.addResource(Resource.SHEEP, 2);
-        int wheatBefore = p1.getResourceCount(Resource.WHEAT);
-        if (p1.getResourceCount(Resource.SHEEP) >= 4) {
-            engine.applyMove(new Move.TradeWithBankOrPort(1, Resource.SHEEP, Resource.WHEAT));
-            assertEquals(wheatBefore + 1, p1.getResourceCount(Resource.WHEAT));
-        }
+        portVertex.placeBuilding(1, BuildingType.SETTLEMENT);
+        assertEquals(2, engine.getBestTradeRate(1, giveRes));
+        assertEquals(port, engine.findBestPortForResource(1, giveRes));
+
+        clearHand(p1);
+        p1.addResource(giveRes, 2);
+        List<GameEvent> events = engine.applyMove(new Move.TradeWithBankOrPort(1, giveRes, receiveRes));
+
+        assertEquals(0, p1.getResourceCount(giveRes));
+        assertEquals(1, p1.getResourceCount(receiveRes));
+        assertTrue(events.stream().anyMatch(e -> e instanceof GameEvent.TradeCompleted trade
+                && trade.giveAmount() == 2
+                && trade.portUsed() == port));
     }
 
     @Test
@@ -337,38 +342,30 @@ class GameEngineTest {
         Player p1 = engine.getState().getPlayerById(1);
         Board board = engine.getState().getBoard();
 
-        int targetVertex = -1;
-        for (Vertex v : board.getVertices().values()) {
-            boolean hasOwnRoad = board.getIncidentEdgeIds(v.getId()).stream()
-                    .anyMatch(eId -> Integer.valueOf(1).equals(board.getEdge(eId).getOwnerPlayerId()));
-            boolean distFree = board.getAdjacentVertexIds(v.getId()).stream()
-                    .noneMatch(n -> board.getVertex(n).isOccupied());
-            if (!v.isOccupied() && hasOwnRoad && distFree) {
-                targetVertex = v.getId();
-                break;
-            }
-        }
+        int ownedSettlementId = board.getVertices().values().stream()
+                .filter(v -> Integer.valueOf(1).equals(v.getOwnerPlayerId())
+                        && v.getBuilding() == BuildingType.SETTLEMENT)
+                .mapToInt(Vertex::getId)
+                .findFirst()
+                .orElseThrow();
 
-        if (targetVertex != -1) {
-            p1.addResource(Resource.WOOD, 1);
-            p1.addResource(Resource.BRICK, 1);
-            p1.addResource(Resource.SHEEP, 1);
-            p1.addResource(Resource.WHEAT, 1);
+        grantResources(p1, BuildingType.CITY.getCost());
+        List<GameEvent> events = engine.applyMove(new Move.BuildCity(1, ownedSettlementId));
 
-            List<GameEvent> events = engine.applyMove(new Move.BuildSettlement(1, targetVertex));
-            assertEquals(GameState.Phase.FINISHED, engine.getState().getPhase());
-            assertEquals(1, engine.getState().getWinnerPlayerId());
-            assertTrue(events.stream().anyMatch(e -> e instanceof GameEvent.GameWon));
+        assertEquals(GameState.Phase.FINISHED, engine.getState().getPhase());
+        assertEquals(1, engine.getState().getWinnerPlayerId());
+        assertTrue(events.stream().anyMatch(e -> e instanceof GameEvent.GameWon));
 
-            assertThrows(InvalidMoveException.class, () -> engine.applyMove(new Move.EndTurn(1)));
-        }
+        assertThrows(InvalidMoveException.class, () -> engine.applyMove(new Move.EndTurn(1)));
     }
 
     @Test
     void fullSimulationWithFixedSeedIsReproducibleAndSilentInEngine() {
-        GameEngine engine1 = runAutomatedGame(2026L, 8);
-        GameEngine engine2 = runAutomatedGame(2026L, 8);
+        GameEngine engine1 = runAutomatedGame(2026L, 5);
+        GameEngine engine2 = runAutomatedGame(2026L, 5);
 
+        assertEquals(GameState.Phase.FINISHED, engine1.getState().getPhase());
+        assertNotNull(engine1.getState().getWinnerPlayerId());
         assertEquals(engine1.getState().getWinnerPlayerId(), engine2.getState().getWinnerPlayerId());
         assertEquals(engine1.getState().getPhase(), engine2.getState().getPhase());
         assertEquals(engine1.getState().getMoveHistory().size(), engine2.getState().getMoveHistory().size());
@@ -426,6 +423,17 @@ class GameEngineTest {
                 () -> engine.applyMove(new Move.TradeWithBankOrPort(1, Resource.ORE, Resource.ORE)));
     }
 
+    private int hexIncomeForPlayer(Board board, int hexId, int playerId) {
+        int income = 0;
+        for (int vId : board.getHex(hexId).getVertexIds()) {
+            Vertex v = board.getVertex(vId);
+            if (v.isOccupied() && Integer.valueOf(playerId).equals(v.getOwnerPlayerId())) {
+                income += (v.getBuilding() == BuildingType.CITY) ? 2 : 1;
+            }
+        }
+        return income;
+    }
+
     private GameEngine runAutomatedGame(long seed, int pointsToWin) {
         GameEngine engine = new GameEngine(seed, List.of("P1", "P2", "P3"), pointsToWin);
         SimpleBotController bot = new SimpleBotController();
@@ -433,7 +441,7 @@ class GameEngineTest {
         int steps = 0;
 
         while (engine.getState().getPhase() != GameState.Phase.FINISHED && steps < safetyCap) {
-            Player actor = selectNextActor(engine.getState());
+            Player actor = engine.getState().getPlayerById(engine.getExpectedActorId());
             Move move = bot.chooseMove(engine.getState(), actor);
             engine.applyMove(move);
             steps++;

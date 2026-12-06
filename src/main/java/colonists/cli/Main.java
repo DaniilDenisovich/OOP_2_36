@@ -56,11 +56,11 @@ public class Main {
 
         while (engine.getState().getPhase() != GameState.Phase.FINISHED) {
             GameState state = engine.getState();
-            Player currentPlayer = state.getCurrentPlayer();
-            GameController controller = controllers.get(currentPlayer.getId());
+            Player actor = state.getPlayerById(engine.getExpectedActorId());
+            GameController controller = controllers.get(actor.getId());
 
             try {
-                Move move = controller.chooseMove(state, currentPlayer);
+                Move move = controller.chooseMove(state, actor);
                 List<GameEvent> events = engine.applyMove(move);
                 for (GameEvent event : events) {
                     printEvent(event);

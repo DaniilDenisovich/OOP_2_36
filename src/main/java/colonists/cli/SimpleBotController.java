@@ -13,7 +13,6 @@ import colonists.model.Vertex;
 
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -39,7 +38,7 @@ public class SimpleBotController implements GameController {
 
     private Move chooseSetupMove(Board board, int playerId) {
         Vertex bestVertex = board.getVertices().values().stream()
-                .filter(v -> !v.isOccupied() && isDistanceFree(board, v.getId()))
+                .filter(v -> !v.isOccupied() && board.isDistanceRuleSatisfied(v.getId()))
                 .filter(v -> hasFreeIncidentEdge(board, v.getId()))
                 .max(Comparator.comparingInt((Vertex v) -> countResourceHexes(board, v.getId()))
                         .thenComparingInt(Vertex::getId))
@@ -56,13 +55,11 @@ public class SimpleBotController implements GameController {
     }
 
     private Move chooseDiscardMove(Player player) {
-        int toDiscard = player.getTotalCards() / 2;
+        int remaining = player.getTotalCards() / 2;
         Map<Resource, Integer> discard = new EnumMap<>(Resource.class);
-        int remaining = toDiscard;
 
         for (Resource res : Resource.values()) {
-            int have = player.getResourceCount(res);
-            int take = Math.min(have, remaining);
+            int take = Math.min(player.getResourceCount(res), remaining);
             if (take > 0) {
                 discard.put(res, take);
                 remaining -= take;
@@ -99,15 +96,16 @@ public class SimpleBotController implements GameController {
         // 2. Строим новое поселение, если есть ресурсы и свободный узел у своей дороги
         if (player.canAfford(BuildingType.SETTLEMENT.getCost())) {
             for (Vertex v : board.getVertices().values()) {
-                if (!v.isOccupied() && isDistanceFree(board, v.getId())
-                        && hasIncidentRoad(board, v.getId(), playerId)) {
+                if (!v.isOccupied()
+                        && board.isDistanceRuleSatisfied(v.getId())
+                        && board.hasOwnedRoadAtVertex(playerId, v.getId())) {
                     return new Move.BuildSettlement(playerId, v.getId());
                 }
             }
         }
 
         // 3. Пробуем выменять недостающий ресурс для города или поселения
-        Move tradeMove = findHelpfulTrade(state, player, playerId);
+        Move tradeMove = findHelpfulTrade(state, board, player, playerId);
         if (tradeMove != null) {
             return tradeMove;
         }
@@ -115,7 +113,7 @@ public class SimpleBotController implements GameController {
         // 4. Строим дорогу к свободному ребру от своей сети
         if (player.canAfford(BuildingType.ROAD.getCost())) {
             for (Edge e : board.getEdges().values()) {
-                if (!e.isOccupied() && canConnectRoad(board, e, playerId)) {
+                if (!e.isOccupied() && board.canConnectRoad(playerId, e.getId())) {
                     return new Move.BuildRoad(playerId, e.getId());
                 }
             }
@@ -124,20 +122,19 @@ public class SimpleBotController implements GameController {
         return new Move.EndTurn(playerId);
     }
 
-    private Move findHelpfulTrade(GameState state, Player player, int playerId) {
-        Map<Resource, Integer> targetCost = hasOwnedSettlement(state.getBoard(), playerId)
+    private Move findHelpfulTrade(GameState state, Board board, Player player, int playerId) {
+        Map<Resource, Integer> targetCost = hasOwnedSettlement(board, playerId)
                 ? BuildingType.CITY.getCost()
                 : BuildingType.SETTLEMENT.getCost();
 
         for (Resource needed : Resource.values()) {
             int required = targetCost.getOrDefault(needed, 0);
-            int have = player.getResourceCount(needed);
-            if (have < required && state.getBank().getCount(needed) > 0) {
+            if (player.getResourceCount(needed) < required && state.getBank().getCount(needed) > 0) {
                 for (Resource give : Resource.values()) {
                     if (give == needed) {
                         continue;
                     }
-                    int rate = estimateTradeRate(state, playerId, give);
+                    int rate = board.getBestTradeRate(playerId, give, GameEngine.BANK_TRADE_RATE);
                     int surplus = player.getResourceCount(give) - targetCost.getOrDefault(give, 0);
                     if (surplus >= rate) {
                         return new Move.TradeWithBankOrPort(playerId, give, needed);
@@ -146,19 +143,6 @@ public class SimpleBotController implements GameController {
             }
         }
         return null;
-    }
-
-    private int estimateTradeRate(GameState state, int playerId, Resource giveResource) {
-        int bestRate = GameEngine.BANK_TRADE_RATE;
-        for (Vertex v : state.getBoard().getVertices().values()) {
-            if (v.getPort() != null && v.isOccupied()
-                    && Integer.valueOf(playerId).equals(v.getOwnerPlayerId())
-                    && v.getPort().supports(giveResource)
-                    && v.getPort().getRate() < bestRate) {
-                bestRate = v.getPort().getRate();
-            }
-        }
-        return bestRate;
     }
 
     private boolean hasOwnedSettlement(Board board, int playerId) {
@@ -191,52 +175,12 @@ public class SimpleBotController implements GameController {
     }
 
     private Integer findVictimOnHex(Board board, int hexId, int actorId) {
-        Hex hex = board.getHex(hexId);
-        for (int vertexId : hex.getVertexIds()) {
-            Vertex v = board.getVertex(vertexId);
-            Integer owner = v.getOwnerPlayerId();
+        for (int vertexId : board.getHex(hexId).getVertexIds()) {
+            Integer owner = board.getVertex(vertexId).getOwnerPlayerId();
             if (owner != null && owner != actorId) {
                 return owner;
             }
         }
         return null;
-    }
-
-    private boolean isDistanceFree(Board board, int vertexId) {
-        for (int neighborId : board.getAdjacentVertexIds(vertexId)) {
-            if (board.getVertex(neighborId).isOccupied()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean hasIncidentRoad(Board board, int vertexId, int playerId) {
-        for (int edgeId : board.getIncidentEdgeIds(vertexId)) {
-            if (Integer.valueOf(playerId).equals(board.getEdge(edgeId).getOwnerPlayerId())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean canConnectRoad(Board board, Edge edge, int playerId) {
-        int[] ends = {edge.getVertexA(), edge.getVertexB()};
-        for (int vId : ends) {
-            Vertex v = board.getVertex(vId);
-            if (Integer.valueOf(playerId).equals(v.getOwnerPlayerId())) {
-                return true;
-            }
-            if (v.isOccupied() && !Integer.valueOf(playerId).equals(v.getOwnerPlayerId())) {
-                continue;
-            }
-            for (int incEdgeId : board.getIncidentEdgeIds(vId)) {
-                if (incEdgeId != edge.getId()
-                        && Integer.valueOf(playerId).equals(board.getEdge(incEdgeId).getOwnerPlayerId())) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 }

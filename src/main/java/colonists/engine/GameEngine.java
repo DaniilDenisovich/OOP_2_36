@@ -57,8 +57,8 @@ public class GameEngine {
     /**
      * Создаёт новую партию с заданным зерном и целевым числом победных очков.
      *
-     * @param seed             зерно для генератора случайных чисел
-     * @param playerNames      имена участников партии (от 2 до 4 игроков)
+     * @param seed               зерно для генератора случайных чисел
+     * @param playerNames        имена участников партии (от 2 до 4 игроков)
      * @param victoryPointsToWin победные очки для победы
      */
     public GameEngine(long seed, List<String> playerNames, int victoryPointsToWin) {
@@ -90,6 +90,19 @@ public class GameEngine {
      */
     public GameState getState() {
         return state;
+    }
+
+    /**
+     * Возвращает ID игрока, который должен выполнить следующее действие
+     * (в фазе {@code DISCARD_ON_SEVEN} — очередного игрока, обязанного сбросить карты).
+     *
+     * @return ID ожидаемого игрока
+     */
+    public int getExpectedActorId() {
+        if (state.getPhase() == GameState.Phase.DISCARD_ON_SEVEN && !pendingDiscardPlayerIds.isEmpty()) {
+            return pendingDiscardPlayerIds.iterator().next();
+        }
+        return state.getCurrentPlayer().getId();
     }
 
     /**
@@ -128,20 +141,12 @@ public class GameEngine {
      */
     public int getBestTradeRate(int playerId, Resource giveResource) {
         state.getPlayerById(playerId);
-        Objects.requireNonNull(giveResource, "Отдаваемый ресурс не может быть null");
-
-        int bestRate = BANK_TRADE_RATE;
-        for (PortType port : getPlayerPorts(playerId)) {
-            if (port.supports(giveResource) && port.getRate() < bestRate) {
-                bestRate = port.getRate();
-            }
-        }
-        return bestRate;
+        return state.getBoard().getBestTradeRate(playerId, giveResource, BANK_TRADE_RATE);
     }
 
     /**
      * Возвращает порт, через который игрок получит лучший курс для {@code giveResource},
-     * или {@code null}, если выгоднее (или доступно только) обмен с банком 4:1.
+     * или {@code null}, если доступен только обмен с банком 4:1.
      *
      * @param playerId     ID игрока
      * @param giveResource отдаваемый ресурс
@@ -149,17 +154,7 @@ public class GameEngine {
      */
     public PortType findBestPortForResource(int playerId, Resource giveResource) {
         state.getPlayerById(playerId);
-        Objects.requireNonNull(giveResource, "Отдаваемый ресурс не может быть null");
-
-        int bestRate = BANK_TRADE_RATE;
-        PortType bestPort = null;
-        for (PortType port : getPlayerPorts(playerId)) {
-            if (port.supports(giveResource) && port.getRate() < bestRate) {
-                bestRate = port.getRate();
-                bestPort = port;
-            }
-        }
-        return bestPort;
+        return state.getBoard().findBestPort(playerId, giveResource);
     }
 
     /**
@@ -192,11 +187,7 @@ public class GameEngine {
     }
 
     private void handleMainActionMove(Move move, List<GameEvent> events, Instant now) {
-        Player currentPlayer = state.getCurrentPlayer();
-        if (move.playerId() != currentPlayer.getId()) {
-            throw new InvalidMoveException("Сейчас ходит игрок #" + currentPlayer.getId()
-                    + ", а не #" + move.playerId());
-        }
+        Player currentPlayer = requireCurrentPlayer(move);
 
         switch (move) {
             case Move.BuildRoad buildRoad -> handleBuildRoad(currentPlayer, buildRoad.edgeId(), events, now);
@@ -218,20 +209,13 @@ public class GameEngine {
         if (edge.isOccupied()) {
             throw new InvalidMoveException("Ребро #" + edgeId + " уже занято");
         }
-        if (!hasConnectingRoadOrBuilding(board, player.getId(), edge)) {
+        if (!board.canConnectRoad(player.getId(), edgeId)) {
             throw new InvalidMoveException("Дорога #" + edgeId
                     + " должна примыкать к вашей дороге или постройке без прохода через чужое поселение/город");
         }
 
-        Map<Resource, Integer> cost = BuildingType.ROAD.getCost();
-        if (!player.canAfford(cost)) {
-            throw new InvalidMoveException("Недостаточно ресурсов для постройки дороги");
-        }
-
-        player.payCost(cost);
-        depositCostToBank(cost);
+        payForBuilding(player, BuildingType.ROAD);
         edge.buildRoad(player.getId());
-
         events.add(new GameEvent.BuildingConstructed(player.getId(), BuildingType.ROAD, edgeId, now));
     }
 
@@ -242,21 +226,15 @@ public class GameEngine {
         if (vertex.isOccupied()) {
             throw new InvalidMoveException("Узел #" + vertexId + " уже занят");
         }
-        if (!isDistanceRuleSatisfied(board, vertexId)) {
+        if (!board.isDistanceRuleSatisfied(vertexId)) {
             throw new InvalidMoveException("Нарушено правило дистанции: соседний узел уже занят");
         }
-        if (!hasOwnedRoadIncidentToVertex(board, player.getId(), vertexId)) {
+        if (!board.hasOwnedRoadAtVertex(player.getId(), vertexId)) {
             throw new InvalidMoveException("Для постройки поселения на узле #" + vertexId
                     + " требуется примыкающая дорога игрока #" + player.getId());
         }
 
-        Map<Resource, Integer> cost = BuildingType.SETTLEMENT.getCost();
-        if (!player.canAfford(cost)) {
-            throw new InvalidMoveException("Недостаточно ресурсов для постройки поселения");
-        }
-
-        player.payCost(cost);
-        depositCostToBank(cost);
+        payForBuilding(player, BuildingType.SETTLEMENT);
         vertex.placeBuilding(player.getId(), BuildingType.SETTLEMENT);
 
         events.add(new GameEvent.BuildingConstructed(player.getId(), BuildingType.SETTLEMENT, vertexId, now));
@@ -264,21 +242,14 @@ public class GameEngine {
     }
 
     private void handleBuildCity(Player player, int vertexId, List<GameEvent> events, Instant now) {
-        Board board = state.getBoard();
-        Vertex vertex = board.getVertex(vertexId);
+        Vertex vertex = state.getBoard().getVertex(vertexId);
 
         if (!Integer.valueOf(player.getId()).equals(vertex.getOwnerPlayerId())
                 || vertex.getBuilding() != BuildingType.SETTLEMENT) {
             throw new InvalidMoveException("Улучшить до города можно только собственное поселение на узле #" + vertexId);
         }
 
-        Map<Resource, Integer> cost = BuildingType.CITY.getCost();
-        if (!player.canAfford(cost)) {
-            throw new InvalidMoveException("Недостаточно ресурсов для постройки города");
-        }
-
-        player.payCost(cost);
-        depositCostToBank(cost);
+        payForBuilding(player, BuildingType.CITY);
         vertex.placeBuilding(player.getId(), BuildingType.CITY);
 
         events.add(new GameEvent.BuildingConstructed(player.getId(), BuildingType.CITY, vertexId, now));
@@ -294,8 +265,10 @@ public class GameEngine {
             throw new InvalidMoveException("Нельзя обменять ресурс сам на себя: " + giveResource.getTitle());
         }
 
-        int rate = getBestTradeRate(player.getId(), giveResource);
-        PortType usedPort = findBestPortForResource(player.getId(), giveResource);
+        PortType usedPort = state.getBoard().findBestPort(player.getId(), giveResource);
+        int rate = (usedPort != null && usedPort.getRate() < BANK_TRADE_RATE)
+                ? usedPort.getRate()
+                : BANK_TRADE_RATE;
 
         if (player.getResourceCount(giveResource) < rate) {
             throw new InvalidMoveException("Недостаточно карт ресурса " + giveResource.getTitle()
@@ -323,72 +296,6 @@ public class GameEngine {
         events.add(new GameEvent.TurnEnded(currentPlayer.getId(), nextPlayer.getId(), now));
     }
 
-    private void checkVictory(Player player, List<GameEvent> events, Instant now) {
-        int points = calculateVictoryPoints(player.getId());
-        if (points >= state.getVictoryPointsToWin()) {
-            state.setWinnerPlayerId(player.getId());
-            state.setPhase(GameState.Phase.FINISHED);
-            events.add(new GameEvent.GameWon(player.getId(), points, now));
-        }
-    }
-
-    private void depositCostToBank(Map<Resource, Integer> cost) {
-        for (Map.Entry<Resource, Integer> entry : cost.entrySet()) {
-            if (entry.getValue() > 0) {
-                state.getBank().deposit(entry.getKey(), entry.getValue());
-            }
-        }
-    }
-
-    private List<PortType> getPlayerPorts(int playerId) {
-        List<PortType> ports = new ArrayList<>();
-        for (Vertex vertex : state.getBoard().getVertices().values()) {
-            if (vertex.getPort() != null
-                    && vertex.isOccupied()
-                    && Integer.valueOf(playerId).equals(vertex.getOwnerPlayerId())) {
-                ports.add(vertex.getPort());
-            }
-        }
-        return ports;
-    }
-
-    private boolean hasConnectingRoadOrBuilding(Board board, int playerId, Edge targetEdge) {
-        int[] endpoints = {targetEdge.getVertexA(), targetEdge.getVertexB()};
-        for (int vertexId : endpoints) {
-            Vertex vertex = board.getVertex(vertexId);
-            boolean hasOwnBuilding = vertex.isOccupied() && Integer.valueOf(playerId).equals(vertex.getOwnerPlayerId());
-            boolean blockedByOpponentBuilding = vertex.isOccupied()
-                    && !Integer.valueOf(playerId).equals(vertex.getOwnerPlayerId());
-
-            if (hasOwnBuilding) {
-                return true;
-            }
-            if (blockedByOpponentBuilding) {
-                continue;
-            }
-            for (int incidentEdgeId : board.getIncidentEdgeIds(vertexId)) {
-                if (incidentEdgeId == targetEdge.getId()) {
-                    continue;
-                }
-                Edge incidentEdge = board.getEdge(incidentEdgeId);
-                if (Integer.valueOf(playerId).equals(incidentEdge.getOwnerPlayerId())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private boolean hasOwnedRoadIncidentToVertex(Board board, int playerId, int vertexId) {
-        for (int edgeId : board.getIncidentEdgeIds(vertexId)) {
-            Edge edge = board.getEdge(edgeId);
-            if (Integer.valueOf(playerId).equals(edge.getOwnerPlayerId())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private void handleSetupMove(Move move, List<GameEvent> events, Instant now) {
         if (!(move instanceof Move.SetupSettlementAndRoad setupMove)) {
             throw new InvalidMoveException("На этапе начальной расстановки ожидается ход SetupSettlementAndRoad");
@@ -407,7 +314,7 @@ public class GameEngine {
         if (vertex.isOccupied()) {
             throw new InvalidMoveException("Узел #" + vertex.getId() + " уже занят");
         }
-        if (!isDistanceRuleSatisfied(board, vertex.getId())) {
+        if (!board.isDistanceRuleSatisfied(vertex.getId())) {
             throw new InvalidMoveException("Нарушено правило дистанции: соседний узел уже занят");
         }
         if (edge.isOccupied()) {
@@ -426,8 +333,7 @@ public class GameEngine {
         events.add(new GameEvent.BuildingConstructed(expectedPlayerId, BuildingType.ROAD, edge.getId(), now));
 
         if (setupSettlementsPlaced > state.getPlayers().size()) {
-            Player player = state.getPlayerById(expectedPlayerId);
-            grantStartingResources(player, vertex.getId(), events, now);
+            grantStartingResources(state.getPlayerById(expectedPlayerId), vertex.getId(), events, now);
         }
 
         setupStepIndex++;
@@ -440,13 +346,10 @@ public class GameEngine {
     }
 
     private void handleRollDiceMove(Move move, List<GameEvent> events, Instant now) {
-        if (!(move instanceof Move.RollDice rollMove)) {
+        if (!(move instanceof Move.RollDice)) {
             throw new InvalidMoveException("В фазе броска кубиков ожидается ход RollDice");
         }
-        Player currentPlayer = state.getCurrentPlayer();
-        if (rollMove.playerId() != currentPlayer.getId()) {
-            throw new InvalidMoveException("Сейчас бросает кубики игрок #" + currentPlayer.getId());
-        }
+        Player currentPlayer = requireCurrentPlayer(move);
 
         int die1 = 1 + random.nextInt(6);
         int die2 = 1 + random.nextInt(6);
@@ -460,11 +363,9 @@ public class GameEngine {
                     pendingDiscardPlayerIds.add(player.getId());
                 }
             }
-            if (!pendingDiscardPlayerIds.isEmpty()) {
-                state.setPhase(GameState.Phase.DISCARD_ON_SEVEN);
-            } else {
-                state.setPhase(GameState.Phase.MOVE_ROBBER);
-            }
+            state.setPhase(pendingDiscardPlayerIds.isEmpty()
+                    ? GameState.Phase.MOVE_ROBBER
+                    : GameState.Phase.DISCARD_ON_SEVEN);
             return;
         }
 
@@ -488,8 +389,7 @@ public class GameEngine {
                 discardMove.cardsToDiscard(), "Карта сбрасываемых ресурсов не может быть null");
 
         int actualDiscardCount = 0;
-        for (Map.Entry<Resource, Integer> entry : cardsToDiscard.entrySet()) {
-            int count = entry.getValue();
+        for (int count : cardsToDiscard.values()) {
             if (count < 0) {
                 throw new InvalidMoveException("Количество сбрасываемых карт не может быть отрицательным");
             }
@@ -506,12 +406,10 @@ public class GameEngine {
 
         EnumMap<Resource, Integer> discardedSummary = new EnumMap<>(Resource.class);
         for (Map.Entry<Resource, Integer> entry : cardsToDiscard.entrySet()) {
-            Resource res = entry.getKey();
-            int count = entry.getValue();
-            if (count > 0) {
-                player.removeResource(res, count);
-                state.getBank().deposit(res, count);
-                discardedSummary.put(res, count);
+            if (entry.getValue() > 0) {
+                player.removeResource(entry.getKey(), entry.getValue());
+                state.getBank().deposit(entry.getKey(), entry.getValue());
+                discardedSummary.put(entry.getKey(), entry.getValue());
             }
         }
 
@@ -527,10 +425,7 @@ public class GameEngine {
         if (!(move instanceof Move.MoveRobber robberMove)) {
             throw new InvalidMoveException("Ожидается ход перемещения разбойника MoveRobber");
         }
-        Player actor = state.getCurrentPlayer();
-        if (robberMove.playerId() != actor.getId()) {
-            throw new InvalidMoveException("Перемещать разбойника может только активный игрок #" + actor.getId());
-        }
+        Player actor = requireCurrentPlayer(move);
 
         Board board = state.getBoard();
         int targetHexId = robberMove.targetHexId();
@@ -550,11 +445,10 @@ public class GameEngine {
             if (victimId == actor.getId()) {
                 throw new InvalidMoveException("Нельзя ограбить самого себя");
             }
-            if (!hasBuildingOnHex(board, targetHexId, victimId)) {
+            if (!board.hasBuildingOnHex(targetHexId, victimId)) {
                 throw new InvalidMoveException("У игрока #" + victimId + " нет построек на гексе #" + targetHexId);
             }
-            Player victim = state.getPlayerById(victimId);
-            stolenResource = stealRandomCard(victim, actor);
+            stolenResource = stealRandomCard(state.getPlayerById(victimId), actor);
             if (stolenResource != null) {
                 actualVictimId = victimId;
             }
@@ -562,6 +456,37 @@ public class GameEngine {
 
         events.add(new GameEvent.RobberMoved(actor.getId(), targetHexId, actualVictimId, stolenResource, now));
         state.setPhase(GameState.Phase.MAIN_ACTIONS);
+    }
+
+    private Player requireCurrentPlayer(Move move) {
+        Player currentPlayer = state.getCurrentPlayer();
+        if (move.playerId() != currentPlayer.getId()) {
+            throw new InvalidMoveException("Сейчас ходит игрок #" + currentPlayer.getId()
+                    + ", а не #" + move.playerId());
+        }
+        return currentPlayer;
+    }
+
+    private void payForBuilding(Player player, BuildingType buildingType) {
+        Map<Resource, Integer> cost = buildingType.getCost();
+        if (!player.canAfford(cost)) {
+            throw new InvalidMoveException("Недостаточно ресурсов для постройки «" + buildingType.getTitle() + "»");
+        }
+        player.payCost(cost);
+        for (Map.Entry<Resource, Integer> entry : cost.entrySet()) {
+            if (entry.getValue() > 0) {
+                state.getBank().deposit(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    private void checkVictory(Player player, List<GameEvent> events, Instant now) {
+        int points = calculateVictoryPoints(player.getId());
+        if (points >= state.getVictoryPointsToWin()) {
+            state.setWinnerPlayerId(player.getId());
+            state.setPhase(GameState.Phase.FINISHED);
+            events.add(new GameEvent.GameWon(player.getId(), points, now));
+        }
     }
 
     private void distributeResourcesForRoll(int diceSum, List<GameEvent> events, Instant now) {
@@ -601,26 +526,6 @@ public class GameEngine {
                 }
             }
         }
-    }
-
-    private boolean isDistanceRuleSatisfied(Board board, int vertexId) {
-        for (int neighborId : board.getAdjacentVertexIds(vertexId)) {
-            if (board.getVertex(neighborId).isOccupied()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean hasBuildingOnHex(Board board, int hexId, int playerId) {
-        Hex hex = board.getHex(hexId);
-        for (int vertexId : hex.getVertexIds()) {
-            Vertex vertex = board.getVertex(vertexId);
-            if (vertex.isOccupied() && Integer.valueOf(playerId).equals(vertex.getOwnerPlayerId())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private Resource stealRandomCard(Player victim, Player thief) {
