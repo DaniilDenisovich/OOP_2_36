@@ -15,10 +15,6 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * Бот для автоматического прогона партии: выбирает стартовые узлы по числу соседних гексов,
- * строит доступные объекты и при возможности меняет лишние ресурсы на недостающие.
- */
 public class SimpleBotController implements GameController {
 
     @Override
@@ -83,7 +79,6 @@ public class SimpleBotController implements GameController {
     }
 
     private Move chooseMainAction(GameState state, Board board, Player player, int playerId) {
-        // 1. Улучшаем своё поселение до города, если хватает ресурсов
         if (player.canAfford(BuildingType.CITY.getCost())) {
             for (Vertex v : board.getVertices().values()) {
                 if (Integer.valueOf(playerId).equals(v.getOwnerPlayerId())
@@ -93,7 +88,6 @@ public class SimpleBotController implements GameController {
             }
         }
 
-        // 2. Строим новое поселение, если есть ресурсы и свободный узел у своей дороги
         if (player.canAfford(BuildingType.SETTLEMENT.getCost())) {
             for (Vertex v : board.getVertices().values()) {
                 if (!v.isOccupied()
@@ -104,13 +98,11 @@ public class SimpleBotController implements GameController {
             }
         }
 
-        // 3. Пробуем выменять недостающий ресурс для города или поселения
         Move tradeMove = findHelpfulTrade(state, board, player, playerId);
         if (tradeMove != null) {
             return tradeMove;
         }
 
-        // 4. Строим дорогу к свободному ребру от своей сети
         if (player.canAfford(BuildingType.ROAD.getCost())) {
             for (Edge e : board.getEdges().values()) {
                 if (!e.isOccupied() && board.canConnectRoad(playerId, e.getId())) {

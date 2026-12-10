@@ -9,9 +9,6 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Scanner;
 
-/**
- * Консольный контроллер для управления игроком-человеком.
- */
 public class ConsolePlayerController implements GameController {
 
     private final Scanner scanner;

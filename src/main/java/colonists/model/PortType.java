@@ -1,8 +1,5 @@
 package colonists.model;
 
-/**
- * Типы портов для обмена ресурсов (общий 3:1 и ресурсные 2:1).
- */
 public enum PortType {
     GENERIC_3_TO_1("Общий порт (3:1)", null, 3),
     WOOD_2_TO_1("Порт дерева (2:1)", Resource.WOOD, 2),
@@ -21,39 +18,19 @@ public enum PortType {
         this.rate = rate;
     }
 
-    /**
-     * Возвращает название порта.
-     *
-     * @return название порта
-     */
     public String getTitle() {
         return title;
     }
 
-    /**
-     * Возвращает ресурс порта 2:1 или {@code null} для общего порта 3:1.
-     *
-     * @return ресурс или null
-     */
     public Resource getSpecificResource() {
         return specificResource;
     }
 
-    /**
-     * Возвращает курс обмена (сколько одинаковых карт нужно отдать за 1 карту другого ресурса).
-     *
-     * @return курс обмена
-     */
     public int getRate() {
         return rate;
     }
 
-    /**
-     * Проверяет, применим ли порт для обмена указанного ресурса.
-     *
-     * @param resource отдаваемый ресурс
-     * @return {@code true}, если порт подходит
-     */
+
     public boolean supports(Resource resource) {
         if (resource == null) {
             return false;

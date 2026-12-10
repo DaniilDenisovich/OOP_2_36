@@ -1,8 +1,5 @@
 package colonists.model;
 
-/**
- * Базовые виды ресурсов на острове.
- */
 public enum Resource {
     WOOD("Дерево"),
     BRICK("Глина"),
@@ -15,12 +12,6 @@ public enum Resource {
     Resource(String title) {
         this.title = title;
     }
-
-    /**
-     * Возвращает русское название ресурса.
-     *
-     * @return название ресурса
-     */
     public String getTitle() {
         return title;
     }

@@ -12,17 +12,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
 
-/**
- * Консольное приложение для запуска партии и вывода журнала событий.
- */
 public class Main {
 
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
-        System.out.println("=== КОЛОНИЗАТОРЫ: ОСТРОВ, РЕСУРСЫ, ОБМЕН ===");
+        System.out.println(" КОЛОНИЗАТОРЫ: ОСТРОВ, РЕСУРСЫ, ОБМЕН ");
         System.out.println("Выберите режим:");
-        System.out.println("1 - Автопрогон ботами (по seed)");
-        System.out.println("2 - Игра за консолью (Игрок #1 человек, остальные боты)");
+        System.out.println("1 - Автопрогон ботами ");
+        System.out.println("2 - Игра за консолью ");
         System.out.print("> ");
 
         String choice = scanner.hasNextLine() ? scanner.nextLine().trim() : "1";
@@ -81,7 +78,7 @@ public class Main {
     }
 
     private static void printFinalScores(GameEngine engine) {
-        System.out.println("\n=== ИТОГИ ПАРТИИ ===");
+        System.out.println("\n ИТОГИ ПАРТИИ ");
         for (Player player : engine.getState().getPlayers()) {
             int vp = engine.calculateVictoryPoints(player.getId());
             System.out.println("Игрок #" + player.getId() + " (" + player.getName() + "): "

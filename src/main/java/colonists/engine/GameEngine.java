@@ -23,11 +23,7 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 
-/**
- * Ядро правил игры «Колонизаторы».
- * Не обращается к консоли напрямую: принимает ходы {@link Move}, валидирует их,
- * обновляет {@link GameState} и возвращает список событий {@link GameEvent}.
- */
+
 public class GameEngine {
 
     public static final int DEFAULT_VICTORY_POINTS = 5;
@@ -36,31 +32,17 @@ public class GameEngine {
     private final Random random;
     private final GameState state;
 
-    // Порядок игроков на этапе начальной расстановки («змейкой»)
     private final List<Integer> setupOrder;
     private int setupStepIndex;
     private int setupSettlementsPlaced;
 
-    // Игроки, которым ещё нужно сбросить половину руки при выпадении 7
     private final Set<Integer> pendingDiscardPlayerIds = new LinkedHashSet<>();
 
-    /**
-     * Создаёт новую партию с заданным зерном генератора случайных чисел.
-     *
-     * @param seed        зерно для детерминированного генератора случайных чисел
-     * @param playerNames имена участников партии (от 2 до 4 игроков)
-     */
+
     public GameEngine(long seed, List<String> playerNames) {
         this(seed, playerNames, DEFAULT_VICTORY_POINTS);
     }
 
-    /**
-     * Создаёт новую партию с заданным зерном и целевым числом победных очков.
-     *
-     * @param seed               зерно для генератора случайных чисел
-     * @param playerNames        имена участников партии (от 2 до 4 игроков)
-     * @param victoryPointsToWin победные очки для победы
-     */
     public GameEngine(long seed, List<String> playerNames, int victoryPointsToWin) {
         Objects.requireNonNull(playerNames, "Список имён игроков не может быть null");
         if (playerNames.size() < 2 || playerNames.size() > 4) {
@@ -83,21 +65,10 @@ public class GameEngine {
         this.state.setCurrentPlayerIndex(playerIndexById(setupOrder.get(0)));
     }
 
-    /**
-     * Возвращает текущее состояние партии.
-     *
-     * @return состояние игры
-     */
     public GameState getState() {
         return state;
     }
 
-    /**
-     * Возвращает ID игрока, который должен выполнить следующее действие
-     * (в фазе {@code DISCARD_ON_SEVEN} — очередного игрока, обязанного сбросить карты).
-     *
-     * @return ID ожидаемого игрока
-     */
     public int getExpectedActorId() {
         if (state.getPhase() == GameState.Phase.DISCARD_ON_SEVEN && !pendingDiscardPlayerIds.isEmpty()) {
             return pendingDiscardPlayerIds.iterator().next();
@@ -105,21 +76,12 @@ public class GameEngine {
         return state.getCurrentPlayer().getId();
     }
 
-    /**
-     * Возвращает стартовое событие начала партии.
-     *
-     * @return событие старта игры
-     */
+
     public GameEvent startGameEvent() {
         return new GameEvent.GameStarted(state.getPlayers().size(), state.getSeed(), Instant.now());
     }
 
-    /**
-     * Подсчитывает текущие победные очки игрока по его поселениям и городам.
-     *
-     * @param playerId ID игрока
-     * @return количество победных очков
-     */
+
     public int calculateVictoryPoints(int playerId) {
         state.getPlayerById(playerId);
         int points = 0;
@@ -131,39 +93,19 @@ public class GameEngine {
         return points;
     }
 
-    /**
-     * Возвращает лучший доступный курс обмена для указанного ресурса игрока
-     * (4 для банка, либо 2/3 при наличии постройки на подходящем порту).
-     *
-     * @param playerId     ID игрока
-     * @param giveResource отдаваемый ресурс
-     * @return курс обмена (количество карт giveResource за 1 карту другого ресурса)
-     */
+
     public int getBestTradeRate(int playerId, Resource giveResource) {
         state.getPlayerById(playerId);
         return state.getBoard().getBestTradeRate(playerId, giveResource, BANK_TRADE_RATE);
     }
 
-    /**
-     * Возвращает порт, через который игрок получит лучший курс для {@code giveResource},
-     * или {@code null}, если доступен только обмен с банком 4:1.
-     *
-     * @param playerId     ID игрока
-     * @param giveResource отдаваемый ресурс
-     * @return подходящий порт или null
-     */
+
     public PortType findBestPortForResource(int playerId, Resource giveResource) {
         state.getPlayerById(playerId);
         return state.getBoard().findBestPort(playerId, giveResource);
     }
 
-    /**
-     * Выполняет ход игрока согласно текущим правилам и фазе игры.
-     *
-     * @param move ход игрока
-     * @return список произошедших событий
-     * @throws InvalidMoveException если ход нарушает правила игры
-     */
+
     public List<GameEvent> applyMove(Move move) {
         Objects.requireNonNull(move, "Ход не может быть null");
         if (state.getPhase() == GameState.Phase.FINISHED) {

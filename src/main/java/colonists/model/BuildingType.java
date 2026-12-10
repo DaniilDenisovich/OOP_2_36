@@ -4,9 +4,6 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * Типы построек с их стоимостью в ресурсах и победными очками.
- */
 public enum BuildingType {
     ROAD("Дорога", 0, Map.of(
             Resource.WOOD, 1,
@@ -35,29 +32,16 @@ public enum BuildingType {
         this.cost = Collections.unmodifiableMap(map);
     }
 
-    /**
-     * Возвращает название постройки.
-     *
-     * @return название постройки
-     */
     public String getTitle() {
         return title;
     }
 
-    /**
-     * Возвращает количество победных очков за постройку.
-     *
-     * @return победные очки
-     */
+
     public int getVictoryPoints() {
         return victoryPoints;
     }
 
-    /**
-     * Возвращает неизменяемую карту стоимости постройки.
-     *
-     * @return стоимость по ресурсам
-     */
+
     public Map<Resource, Integer> getCost() {
         return cost;
     }

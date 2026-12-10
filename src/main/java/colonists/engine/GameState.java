@@ -9,9 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Текущее состояние партии: поле, банк, игроки, активный игрок, фаза и журнал ходов.
- */
+
 public class GameState {
 
     public enum Phase {

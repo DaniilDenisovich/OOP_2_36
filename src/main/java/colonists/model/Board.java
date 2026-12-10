@@ -9,30 +9,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Граф игрового поля («Колонизаторы»): хранит гексы, узлы, рёбра,
- * списки смежности, позицию разбойника и проверки геометрии размещения.
- */
+
 public class Board {
 
     private final Map<Integer, Hex> hexes = new LinkedHashMap<>();
     private final Map<Integer, Vertex> vertices = new LinkedHashMap<>();
     private final Map<Integer, Edge> edges = new LinkedHashMap<>();
 
-    // Списки смежности на коллекциях: узел -> соседние узлы и узел -> инцидентные рёбра
     private final Map<Integer, Set<Integer>> adjacentVertices = new LinkedHashMap<>();
     private final Map<Integer, List<Integer>> incidentEdges = new LinkedHashMap<>();
 
     private int robberHexId;
 
-    /**
-     * Создаёт поле с заданными элементами графа и начальной позицией разбойника.
-     *
-     * @param hexList     список гексов
-     * @param vertexList  список узлов
-     * @param edgeList    список рёбер
-     * @param robberHexId ID гекса, на котором стоит разбойник
-     */
+
     public Board(List<Hex> hexList, List<Vertex> vertexList, List<Edge> edgeList, int robberHexId) {
         Objects.requireNonNull(hexList, "Список гексов не может быть null");
         Objects.requireNonNull(vertexList, "Список узлов не может быть null");
@@ -96,12 +85,6 @@ public class Board {
         return edge;
     }
 
-    /**
-     * Возвращает ID узлов, напрямую соединённых ребром с заданным узлом.
-     *
-     * @param vertexId ID узла
-     * @return множество соседних узлов
-     */
     public Set<Integer> getAdjacentVertexIds(int vertexId) {
         Set<Integer> neighbors = adjacentVertices.get(vertexId);
         if (neighbors == null) {
@@ -110,12 +93,6 @@ public class Board {
         return Collections.unmodifiableSet(neighbors);
     }
 
-    /**
-     * Возвращает ID рёбер, выходящих из заданного узла.
-     *
-     * @param vertexId ID узла
-     * @return список ID инцидентных рёбер
-     */
     public List<Integer> getIncidentEdgeIds(int vertexId) {
         List<Integer> list = incidentEdges.get(vertexId);
         if (list == null) {
@@ -135,12 +112,6 @@ public class Board {
         this.robberHexId = robberHexId;
     }
 
-    /**
-     * Проверяет правило дистанции: все соседние узлы должны быть свободны.
-     *
-     * @param vertexId ID проверяемого узла
-     * @return {@code true}, если ни один соседний узел не занят постройкой
-     */
     public boolean isDistanceRuleSatisfied(int vertexId) {
         for (int neighborId : getAdjacentVertexIds(vertexId)) {
             if (getVertex(neighborId).isOccupied()) {
@@ -150,13 +121,6 @@ public class Board {
         return true;
     }
 
-    /**
-     * Проверяет, примыкает ли к узлу хотя бы одна дорога указанного игрока.
-     *
-     * @param playerId ID игрока
-     * @param vertexId ID узла
-     * @return {@code true}, если у узла есть дорога игрока
-     */
     public boolean hasOwnedRoadAtVertex(int playerId, int vertexId) {
         for (int edgeId : getIncidentEdgeIds(vertexId)) {
             if (Integer.valueOf(playerId).equals(getEdge(edgeId).getOwnerPlayerId())) {
@@ -166,14 +130,6 @@ public class Board {
         return false;
     }
 
-    /**
-     * Проверяет, можно ли присоединить новую дорогу игрока на ребре {@code edgeId}
-     * к его существующей постройке или дороге (без прохода через чужое поселение/город).
-     *
-     * @param playerId ID игрока
-     * @param edgeId   ID целевого ребра
-     * @return {@code true}, если ребро связывается с сетью игрока
-     */
     public boolean canConnectRoad(int playerId, int edgeId) {
         Edge targetEdge = getEdge(edgeId);
         int[] endpoints = {targetEdge.getVertexA(), targetEdge.getVertexB()};
@@ -196,13 +152,6 @@ public class Board {
         return false;
     }
 
-    /**
-     * Проверяет, есть ли у игрока постройка на одном из узлов указанного гекса.
-     *
-     * @param hexId    ID гекса
-     * @param playerId ID игрока
-     * @return {@code true}, если игрок владеет хотя бы одним узлом гекса
-     */
     public boolean hasBuildingOnHex(int hexId, int playerId) {
         for (int vertexId : getHex(hexId).getVertexIds()) {
             Vertex vertex = getVertex(vertexId);
@@ -213,13 +162,6 @@ public class Board {
         return false;
     }
 
-    /**
-     * Находит самый выгодный порт игрока, поддерживающий обмен указанного ресурса.
-     *
-     * @param playerId     ID игрока
-     * @param giveResource отдаваемый ресурс
-     * @return наиболее выгодный порт или {@code null}, если подходящего порта нет
-     */
     public PortType findBestPort(int playerId, Resource giveResource) {
         Objects.requireNonNull(giveResource, "Отдаваемый ресурс не может быть null");
 
@@ -238,14 +180,6 @@ public class Board {
         return bestPort;
     }
 
-    /**
-     * Возвращает лучший курс обмена ресурса для игрока с учётом его портов и базового курса банка.
-     *
-     * @param playerId        ID игрока
-     * @param giveResource    отдаваемый ресурс
-     * @param defaultBankRate базовый курс банка (например, 4)
-     * @return минимальный доступный курс обмена
-     */
     public int getBestTradeRate(int playerId, Resource giveResource, int defaultBankRate) {
         PortType bestPort = findBestPort(playerId, giveResource);
         return (bestPort != null && bestPort.getRate() < defaultBankRate)

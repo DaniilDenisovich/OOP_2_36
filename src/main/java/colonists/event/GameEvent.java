@@ -7,10 +7,7 @@ import colonists.model.Resource;
 import java.time.Instant;
 import java.util.Map;
 
-/**
- * Событие, произошедшее в игре. Механика возвращает список событий,
- * а слой вывода решает, как отобразить их пользователю.
- */
+
 public sealed interface GameEvent {
 
     Instant timestamp();

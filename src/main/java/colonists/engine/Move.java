@@ -4,9 +4,7 @@ import colonists.model.Resource;
 
 import java.util.Map;
 
-/**
- * Допустимое действие (ход) игрока в партии.
- */
+
 public sealed interface Move {
 
     int playerId();

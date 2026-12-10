@@ -7,16 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-/**
- * Фабрика для детерминированного создания поля острова («Колонизаторы»)
- * по генератору случайных чисел с заданным зерном.
- */
 public class BoardFactory {
 
     private record GridPoint(int x, int y) {
     }
 
-    // Смещения 6 углов шестиугольника на целочисленной сетке
     private static final int[][] CORNER_OFFSETS = {
             {0, -2},
             {1, -1},
@@ -26,7 +21,6 @@ public class BoardFactory {
             {-1, -1}
     };
 
-    // Стандартные 9 портов классического поля
     private static final List<PortType> STANDARD_PORTS = List.of(
             PortType.GENERIC_3_TO_1,
             PortType.WOOD_2_TO_1,
@@ -39,12 +33,7 @@ public class BoardFactory {
             PortType.GENERIC_3_TO_1
     );
 
-    /**
-     * Создаёт поле из 19 гексов, 54 узлов и 72 рёбер с использованием переданного {@link Random}.
-     *
-     * @param random генератор случайных чисел с фиксированным зерном
-     * @return готовое игровое поле
-     */
+
     public Board createStandardBoard(Random random) {
         if (random == null) {
             throw new IllegalArgumentException("Генератор случайных чисел не может быть null");
@@ -109,7 +98,6 @@ public class BoardFactory {
     }
 
     private List<Resource> createShuffledResources(Random random) {
-        // Ровно 19 клеток: 4 WOOD + 4 BRICK + 4 SHEEP + 3 WHEAT + 3 ORE + 1 пустыня (null) = 19
         List<Resource> pool = new ArrayList<>(19);
         for (int i = 0; i < 4; i++) {
             pool.add(Resource.WOOD);
@@ -126,7 +114,6 @@ public class BoardFactory {
     }
 
     private List<Integer> createShuffledNumberTokens(Random random) {
-        // Ровно 18 жетонов чисел для 18 не-пустынных гексов
         List<Integer> tokens = new ArrayList<>(List.of(
                 2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12
         ));

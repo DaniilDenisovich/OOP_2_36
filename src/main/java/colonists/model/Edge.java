@@ -1,8 +1,6 @@
 package colonists.model;
 
-/**
- * Ребро графа между двумя узлами, на котором может быть построена дорога.
- */
+
 public class Edge {
 
     private final int id;
@@ -10,13 +8,7 @@ public class Edge {
     private final int vertexB;
     private Integer ownerPlayerId;
 
-    /**
-     * Создаёт ребро между двумя узлами.
-     *
-     * @param id      идентификатор ребра
-     * @param vertexA ID первого узла
-     * @param vertexB ID второго узла
-     */
+
     public Edge(int id, int vertexA, int vertexB) {
         if (id < 0) {
             throw new IllegalArgumentException("ID ребра не может быть отрицательным: " + id);
@@ -49,12 +41,6 @@ public class Edge {
         return ownerPlayerId != null;
     }
 
-    /**
-     * Возвращает противоположный конец ребра по одному из узлов.
-     *
-     * @param vertexId ID одного из концов ребра
-     * @return ID второго конца ребра
-     */
     public int getOtherVertex(int vertexId) {
         if (vertexId == vertexA) {
             return vertexB;
@@ -65,21 +51,12 @@ public class Edge {
         throw new IllegalArgumentException("Узел " + vertexId + " не принадлежит ребру #" + id);
     }
 
-    /**
-     * Проверяет, касается ли ребро указанного узла.
-     *
-     * @param vertexId ID узла
-     * @return {@code true}, если узел является концом ребра
-     */
+
     public boolean connects(int vertexId) {
         return vertexId == vertexA || vertexId == vertexB;
     }
 
-    /**
-     * Строит дорогу игрока на ребре.
-     *
-     * @param playerId ID игрока
-     */
+
     public void buildRoad(int playerId) {
         this.ownerPlayerId = playerId;
     }
