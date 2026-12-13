@@ -7,7 +7,10 @@ import colonists.model.Resource;
 import java.time.Instant;
 import java.util.Map;
 
-
+/**
+ * Событие, произошедшее в игре. Механика возвращает список событий,
+ * а слой вывода решает, как отобразить их пользователю.
+ */
 public sealed interface GameEvent {
 
     Instant timestamp();
@@ -59,6 +62,21 @@ public sealed interface GameEvent {
         @Override
         public String description() {
             return "Игрок #" + playerId + " построил «" + buildingType.getTitle() + "» (объект #" + locationId + ")";
+        }
+    }
+
+    record LongestRoadChanged(Integer previousOwnerId, Integer newOwnerId, int roadLength, Instant timestamp)
+            implements GameEvent {
+        @Override
+        public String description() {
+            if (newOwnerId == null) {
+                return "Бонус «Самая длинная дорога» (+2 очка) потерян игроком #" + previousOwnerId;
+            }
+            if (previousOwnerId == null) {
+                return "Игрок #" + newOwnerId + " получает «Самую длинную дорогу» (длина: " + roadLength + ", +2 очка)";
+            }
+            return "Игрок #" + newOwnerId + " перехватывает «Самую длинную дорогу» у игрока #" + previousOwnerId
+                    + " (длина: " + roadLength + ", +2 очка)";
         }
     }
 

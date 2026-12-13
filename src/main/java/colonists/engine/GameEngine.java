@@ -23,11 +23,16 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 
-
+/**
+ * Игровой движок (конечный автомат правил игры «Колонизаторы»).
+ * Валидирует ходы, обновляет состояние и возвращает список игровых событий без обращения к консоли.
+ */
 public class GameEngine {
 
     public static final int DEFAULT_VICTORY_POINTS = 5;
     public static final int BANK_TRADE_RATE = 4;
+    public static final int MIN_LONGEST_ROAD_LENGTH = 5;
+    public static final int LONGEST_ROAD_BONUS_POINTS = 2;
 
     private final Random random;
     private final GameState state;
@@ -37,7 +42,6 @@ public class GameEngine {
     private int setupSettlementsPlaced;
 
     private final Set<Integer> pendingDiscardPlayerIds = new LinkedHashSet<>();
-
 
     public GameEngine(long seed, List<String> playerNames) {
         this(seed, playerNames, DEFAULT_VICTORY_POINTS);
@@ -76,11 +80,9 @@ public class GameEngine {
         return state.getCurrentPlayer().getId();
     }
 
-
     public GameEvent startGameEvent() {
         return new GameEvent.GameStarted(state.getPlayers().size(), state.getSeed(), Instant.now());
     }
-
 
     public int calculateVictoryPoints(int playerId) {
         state.getPlayerById(playerId);
@@ -90,21 +92,21 @@ public class GameEngine {
                 points += vertex.getBuilding().getVictoryPoints();
             }
         }
+        if (Integer.valueOf(playerId).equals(state.getLongestRoadPlayerId())) {
+            points += LONGEST_ROAD_BONUS_POINTS;
+        }
         return points;
     }
-
 
     public int getBestTradeRate(int playerId, Resource giveResource) {
         state.getPlayerById(playerId);
         return state.getBoard().getBestTradeRate(playerId, giveResource, BANK_TRADE_RATE);
     }
 
-
     public PortType findBestPortForResource(int playerId, Resource giveResource) {
         state.getPlayerById(playerId);
         return state.getBoard().findBestPort(playerId, giveResource);
     }
-
 
     public List<GameEvent> applyMove(Move move) {
         Objects.requireNonNull(move, "Ход не может быть null");
@@ -159,6 +161,9 @@ public class GameEngine {
         payForBuilding(player, BuildingType.ROAD);
         edge.buildRoad(player.getId());
         events.add(new GameEvent.BuildingConstructed(player.getId(), BuildingType.ROAD, edgeId, now));
+
+        updateLongestRoad(events, now);
+        checkVictory(player, events, now);
     }
 
     private void handleBuildSettlement(Player player, int vertexId, List<GameEvent> events, Instant now) {
@@ -180,6 +185,7 @@ public class GameEngine {
         vertex.placeBuilding(player.getId(), BuildingType.SETTLEMENT);
 
         events.add(new GameEvent.BuildingConstructed(player.getId(), BuildingType.SETTLEMENT, vertexId, now));
+        updateLongestRoad(events, now);
         checkVictory(player, events, now);
     }
 
@@ -398,6 +404,54 @@ public class GameEngine {
 
         events.add(new GameEvent.RobberMoved(actor.getId(), targetHexId, actualVictimId, stolenResource, now));
         state.setPhase(GameState.Phase.MAIN_ACTIONS);
+    }
+
+    private void updateLongestRoad(List<GameEvent> events, Instant now) {
+        Board board = state.getBoard();
+        Integer previousOwnerId = state.getLongestRoadPlayerId();
+        int threshold = MIN_LONGEST_ROAD_LENGTH - 1;
+        Integer candidateLeaderId = null;
+        int candidateLeaderLength = 0;
+
+        if (previousOwnerId != null) {
+            int previousOwnerLen = board.calculateLongestRoadLength(previousOwnerId);
+            if (previousOwnerLen >= MIN_LONGEST_ROAD_LENGTH) {
+                candidateLeaderId = previousOwnerId;
+                candidateLeaderLength = previousOwnerLen;
+                threshold = previousOwnerLen;
+            }
+        }
+
+        boolean tieForNewLeader = false;
+        for (Player p : state.getPlayers()) {
+            if (Objects.equals(p.getId(), candidateLeaderId)) {
+                continue;
+            }
+            int len = board.calculateLongestRoadLength(p.getId());
+            if (len > threshold) {
+                if (candidateLeaderId == null || !Objects.equals(previousOwnerId, candidateLeaderId)) {
+                    if (len == candidateLeaderLength) {
+                        tieForNewLeader = true;
+                    } else if (len > candidateLeaderLength) {
+                        candidateLeaderId = p.getId();
+                        candidateLeaderLength = len;
+                        tieForNewLeader = false;
+                    }
+                } else {
+                    candidateLeaderId = p.getId();
+                    candidateLeaderLength = len;
+                    threshold = len;
+                    tieForNewLeader = false;
+                }
+            }
+        }
+
+        Integer newOwnerId = tieForNewLeader ? null : candidateLeaderId;
+        if (!Objects.equals(previousOwnerId, newOwnerId)) {
+            state.setLongestRoadPlayerId(newOwnerId);
+            int reportedLength = (newOwnerId != null) ? candidateLeaderLength : 0;
+            events.add(new GameEvent.LongestRoadChanged(previousOwnerId, newOwnerId, reportedLength, now));
+        }
     }
 
     private Player requireCurrentPlayer(Move move) {

@@ -9,7 +9,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
-
+/**
+ * Текущее состояние партии: поле, банк, игроки, активный игрок, фаза,
+ * владелец бонуса «Самая длинная дорога» и журнал ходов.
+ */
 public class GameState {
 
     public enum Phase {
@@ -30,6 +33,7 @@ public class GameState {
     private int currentPlayerIndex;
     private Phase phase;
     private Integer winnerPlayerId;
+    private Integer longestRoadPlayerId;
     private final List<Move> moveHistory = new ArrayList<>();
 
     public GameState(long seed, Board board, Bank bank, List<Player> players, int victoryPointsToWin) {
@@ -106,6 +110,14 @@ public class GameState {
 
     public void setWinnerPlayerId(Integer winnerPlayerId) {
         this.winnerPlayerId = winnerPlayerId;
+    }
+
+    public Integer getLongestRoadPlayerId() {
+        return longestRoadPlayerId;
+    }
+
+    public void setLongestRoadPlayerId(Integer longestRoadPlayerId) {
+        this.longestRoadPlayerId = longestRoadPlayerId;
     }
 
     public void recordMove(Move move) {

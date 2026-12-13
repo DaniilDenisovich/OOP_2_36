@@ -2,6 +2,7 @@ package colonists.model;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -9,7 +10,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-
+/**
+ * Граф острова «Колонизаторов» на коллекциях: хранит гексы, узлы, рёбра,
+ * списки смежности вершин и инцидентных рёбер, а также позицию разбойника.
+ */
 public class Board {
 
     private final Map<Integer, Hex> hexes = new LinkedHashMap<>();
@@ -20,7 +24,6 @@ public class Board {
     private final Map<Integer, List<Integer>> incidentEdges = new LinkedHashMap<>();
 
     private int robberHexId;
-
 
     public Board(List<Hex> hexList, List<Vertex> vertexList, List<Edge> edgeList, int robberHexId) {
         Objects.requireNonNull(hexList, "Список гексов не может быть null");
@@ -185,5 +188,71 @@ public class Board {
         return (bestPort != null && bestPort.getRate() < defaultBankRate)
                 ? bestPort.getRate()
                 : defaultBankRate;
+    }
+
+    /**
+     * Вычисляет длину самой длинной непрерывной дороги игрока (простой по рёбрам путь в графе дорог игрока).
+     * Проход через узел прерывается, если на узле стоит поселение или город соперника.
+     *
+     * @param playerId идентификатор игрока
+     * @return максимальное количество последовательных рёбер в одной цепи
+     */
+    public int calculateLongestRoadLength(int playerId) {
+        Map<Integer, List<Edge>> playerAdjacency = new LinkedHashMap<>();
+        int ownedEdgeCount = 0;
+
+        for (Edge edge : edges.values()) {
+            if (Integer.valueOf(playerId).equals(edge.getOwnerPlayerId())) {
+                ownedEdgeCount++;
+                playerAdjacency.computeIfAbsent(edge.getVertexA(), k -> new ArrayList<>()).add(edge);
+                playerAdjacency.computeIfAbsent(edge.getVertexB(), k -> new ArrayList<>()).add(edge);
+            }
+        }
+
+        if (ownedEdgeCount <= 1) {
+            return ownedEdgeCount;
+        }
+
+        int maxLength = 0;
+        Set<Integer> visitedEdgeIds = new HashSet<>();
+        for (int startVertexId : playerAdjacency.keySet()) {
+            int candidate = dfsLongestRoad(startVertexId, playerId, playerAdjacency, visitedEdgeIds);
+            if (candidate > maxLength) {
+                maxLength = candidate;
+            }
+        }
+        return maxLength;
+    }
+
+    private int dfsLongestRoad(int currentVertexId,
+                               int playerId,
+                               Map<Integer, List<Edge>> playerAdjacency,
+                               Set<Integer> visitedEdgeIds) {
+        List<Edge> outgoing = playerAdjacency.get(currentVertexId);
+        if (outgoing == null || outgoing.isEmpty()) {
+            return 0;
+        }
+
+        int bestFromHere = 0;
+        for (Edge edge : outgoing) {
+            if (!visitedEdgeIds.add(edge.getId())) {
+                continue;
+            }
+
+            int nextVertexId = edge.getOtherVertex(currentVertexId);
+            Vertex nextVertex = getVertex(nextVertexId);
+            boolean blockedByOpponent = nextVertex.isOccupied()
+                    && !Integer.valueOf(playerId).equals(nextVertex.getOwnerPlayerId());
+
+            int length = blockedByOpponent
+                    ? 1
+                    : 1 + dfsLongestRoad(nextVertexId, playerId, playerAdjacency, visitedEdgeIds);
+
+            if (length > bestFromHere) {
+                bestFromHere = length;
+            }
+            visitedEdgeIds.remove(edge.getId());
+        }
+        return bestFromHere;
     }
 }
