@@ -21,11 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
 
-/**
- * Консольная точка входа приложения «Колонизаторы: остров, ресурсы, обмен».
- * Поддерживает одиночную партию ботов с JSON-снимком и реплеем, игру с человеком
- * и многопоточный турнир на 100 партий со статистикой на Stream API.
- */
 public class Main {
 
     public static void main(String[] args) {

@@ -14,10 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Стратегия «Жадная по очкам»: стремится максимально быстро набирать победные очки
- * за счёт городов, поселений, перехвата бонуса «Самая длинная дорога» и целевых обменов.
- */
+
 public class GreedyScoreStrategy implements BotStrategy {
 
     @Override
@@ -62,7 +59,6 @@ public class GreedyScoreStrategy implements BotStrategy {
     }
 
     private Move chooseMainAction(GameState state, Board board, Player player, int playerId) {
-        // 1. Приоритет №1: строим город на самом доходном поселении (+1 ПО и удвоение дохода)
         if (player.canAfford(BuildingType.CITY.getCost())) {
             List<Vertex> settlements = BotSupport.getOwnedSettlements(board, playerId);
             if (!settlements.isEmpty()) {
@@ -74,7 +70,6 @@ public class GreedyScoreStrategy implements BotStrategy {
             }
         }
 
-        // 2. Приоритет №2: строим новое поселение на самом доходном свободном узле (+1 ПО)
         if (player.canAfford(BuildingType.SETTLEMENT.getCost())) {
             List<Vertex> availableVertices = BotSupport.getAvailableSettlementVertices(board, playerId);
             if (!availableVertices.isEmpty()) {
@@ -86,7 +81,6 @@ public class GreedyScoreStrategy implements BotStrategy {
             }
         }
 
-        // 3. Приоритет №3: дорога, которая сразу приносит бонус «Самая длинная дорога» (+2 ПО)
         if (player.canAfford(BuildingType.ROAD.getCost())) {
             List<Edge> roadCandidates = BotSupport.getAvailableRoadEdges(board, playerId);
             for (Edge edge : roadCandidates) {
@@ -96,13 +90,11 @@ public class GreedyScoreStrategy implements BotStrategy {
             }
         }
 
-        // 4. Приоритет №4: обмениваем излишки на недостающий ресурс для ближайшей постройки с ПО
         Move tradeMove = chooseGreedyTrade(state, board, player, playerId);
         if (tradeMove != null) {
             return tradeMove;
         }
 
-        // 5. Приоритет №5: строим дорогу к перспективному узлу для следующего поселения
         if (player.canAfford(BuildingType.ROAD.getCost())) {
             List<Edge> roadCandidates = BotSupport.getAvailableRoadEdges(board, playerId);
             if (!roadCandidates.isEmpty()) {

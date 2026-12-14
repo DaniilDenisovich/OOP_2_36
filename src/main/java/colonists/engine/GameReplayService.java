@@ -9,22 +9,9 @@ import colonists.model.Vertex;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Сервис повторного воспроизведения партии (Replay) из сохранённого журнала ходов
- * с тем же зерном генератора случайных чисел и проверкой идентичности итогового состояния.
- */
+
 public class GameReplayService {
 
-    /**
-     * Воспроизводит партию с нуля по заданному {@code seed}, списку имён игроков,
-     * целевому числу очков и журналу выполненных ходов.
-     *
-     * @param seed               зерно генератора случайных чисел
-     * @param playerNames        имена игроков в исходном порядке
-     * @param victoryPointsToWin победные очки для победы
-     * @param moves              последовательность ходов из журнала
-     * @return экземпляр {@link GameEngine} после прогона всех ходов
-     */
     public GameEngine replay(long seed, List<String> playerNames, int victoryPointsToWin, List<Move> moves) {
         Objects.requireNonNull(playerNames, "Список имён игроков не может быть null");
         Objects.requireNonNull(moves, "Список ходов не может быть null");
@@ -36,12 +23,7 @@ public class GameReplayService {
         return engine;
     }
 
-    /**
-     * Воспроизводит партию с нуля на основе сохранённого (например, загруженного из JSON) состояния.
-     *
-     * @param savedState сохранённое состояние партии
-     * @return экземпляр {@link GameEngine}, воспроизведённый по журналу ходов
-     */
+
     public GameEngine replay(GameState savedState) {
         Objects.requireNonNull(savedState, "Сохранённое состояние не может быть null");
         List<String> names = savedState.getPlayers().stream()
@@ -55,14 +37,7 @@ public class GameReplayService {
         );
     }
 
-    /**
-     * Проверяет, что два состояния партии полностью совпадают по всем параметрам поля,
-     * банка, игроков, фазы, бонуса «Самая длинная дорога» и журнала ходов.
-     *
-     * @param first  первое состояние партии
-     * @param second второе состояние партии
-     * @return {@code true}, если состояния полностью идентичны
-     */
+
     public boolean statesMatch(GameState first, GameState second) {
         Objects.requireNonNull(first, "Первое состояние не может быть null");
         Objects.requireNonNull(second, "Второе состояние не может быть null");

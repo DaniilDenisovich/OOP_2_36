@@ -18,10 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/**
- * Сериализуемый снимок состояния партии «Колонизаторы» для сохранения в JSON
- * и последующего восстановления без потери данных и инвариантов графа.
- */
+
 public record GameSnapshot(
         long seed,
         int victoryPointsToWin,
@@ -55,12 +52,6 @@ public record GameSnapshot(
     public record PlayerSnapshot(int id, String name, Map<Resource, Integer> hand) {
     }
 
-    /**
-     * Формирует снимок из актуального состояния игры {@link GameState}.
-     *
-     * @param state состояние партии
-     * @return снимок для сериализации в JSON
-     */
     public static GameSnapshot fromState(GameState state) {
         Objects.requireNonNull(state, "Состояние партии не может быть null");
         Board board = state.getBoard();
@@ -109,11 +100,7 @@ public record GameSnapshot(
         );
     }
 
-    /**
-     * Восстанавливает полноценный объект {@link GameState} из снимка.
-     *
-     * @return восстановленное состояние партии
-     */
+
     public GameState toGameState() {
         List<Hex> restoredHexes = new ArrayList<>(board.hexes().size());
         for (HexSnapshot hs : board.hexes()) {

@@ -7,20 +7,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-/**
- * Анализатор результатов турнира на базе Java Stream API:
- * группирует партии и выступления по стратегиям ({@code groupingBy}),
- * вычисляет винрейт и средние показатели ({@code averagingDouble})
- * и формирует отсортированную таблицу результатов.
- */
 public class TournamentStatistics {
 
-    /**
-     * Анализирует список результатов турнирных партий с помощью Stream API.
-     *
-     * @param results список результатов партий
-     * @return сводный отчёт {@link TournamentReport}
-     */
     public TournamentReport analyze(List<MatchResult> results) {
         Objects.requireNonNull(results, "Список результатов не может быть null");
 
@@ -86,12 +74,6 @@ public class TournamentStatistics {
         return new TournamentReport(totalMatches, finishedMatches, averageMatchMoves, leaderboard);
     }
 
-    /**
-     * Форматирует сводный турнирный отчёт в читаемую текстовую таблицу для вывода в консоль.
-     *
-     * @param report турнирный отчёт
-     * @return отформатированная таблица
-     */
     public String formatTable(TournamentReport report) {
         Objects.requireNonNull(report, "Отчёт не может быть null");
 

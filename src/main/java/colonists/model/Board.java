@@ -10,10 +10,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * Граф острова «Колонизаторов» на коллекциях: хранит гексы, узлы, рёбра,
- * списки смежности вершин и инцидентных рёбер, а также позицию разбойника.
- */
 public class Board {
 
     private final Map<Integer, Hex> hexes = new LinkedHashMap<>();
@@ -190,13 +186,6 @@ public class Board {
                 : defaultBankRate;
     }
 
-    /**
-     * Вычисляет длину самой длинной непрерывной дороги игрока (простой по рёбрам путь в графе дорог игрока).
-     * Проход через узел прерывается, если на узле стоит поселение или город соперника.
-     *
-     * @param playerId идентификатор игрока
-     * @return максимальное количество последовательных рёбер в одной цепи
-     */
     public int calculateLongestRoadLength(int playerId) {
         Map<Integer, List<Edge>> playerAdjacency = new LinkedHashMap<>();
         int ownedEdgeCount = 0;

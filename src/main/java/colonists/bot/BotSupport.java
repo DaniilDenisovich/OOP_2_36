@@ -20,18 +20,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Вспомогательные алгоритмы оценки узлов, рёбер, вероятностей бросков и действий с разбойником
- * для стратегий ботов.
- */
+
 final class BotSupport {
 
     private BotSupport() {
     }
 
-    /**
-     * Возвращает количество комбинаций на 2d6 (от 1 до 5), дающих указанное число гекса.
-     */
+
     static int getTokenWeight(int numberToken) {
         return switch (numberToken) {
             case 6, 8 -> 5;
@@ -43,9 +38,7 @@ final class BotSupport {
         };
     }
 
-    /**
-     * Вычисляет суммарный вероятностный вес всех не-пустынных гексов, прилегающих к узлу.
-     */
+
     static int evaluateVertexProduction(Board board, int vertexId) {
         int score = 0;
         for (Hex hex : board.getHexes().values()) {
@@ -56,9 +49,7 @@ final class BotSupport {
         return score;
     }
 
-    /**
-     * Возвращает количество не-пустынных гексов, прилегающих к узлу.
-     */
+
     static int countResourceHexes(Board board, int vertexId) {
         int count = 0;
         for (Hex hex : board.getHexes().values()) {
@@ -69,9 +60,7 @@ final class BotSupport {
         return count;
     }
 
-    /**
-     * Проверяет, есть ли у узла хотя бы одно свободное примыкающее ребро.
-     */
+
     static boolean hasFreeIncidentEdge(Board board, int vertexId) {
         for (int edgeId : board.getIncidentEdgeIds(vertexId)) {
             if (!board.getEdge(edgeId).isOccupied()) {
@@ -81,9 +70,6 @@ final class BotSupport {
         return false;
     }
 
-    /**
-     * Возвращает ID первого свободного ребра, примыкающего к узлу.
-     */
     static int findFirstFreeIncidentEdge(Board board, int vertexId) {
         for (int edgeId : board.getIncidentEdgeIds(vertexId)) {
             if (!board.getEdge(edgeId).isOccupied()) {
@@ -93,9 +79,7 @@ final class BotSupport {
         throw new IllegalStateException("Нет свободного ребра у узла #" + vertexId);
     }
 
-    /**
-     * Проверяет, есть ли у игрока хотя бы одно поселение, доступное для улучшения до города.
-     */
+
     static boolean hasOwnedSettlement(Board board, int playerId) {
         for (Vertex v : board.getVertices().values()) {
             if (Integer.valueOf(playerId).equals(v.getOwnerPlayerId())
@@ -106,9 +90,7 @@ final class BotSupport {
         return false;
     }
 
-    /**
-     * Возвращает список всех поселений игрока на поле.
-     */
+
     static List<Vertex> getOwnedSettlements(Board board, int playerId) {
         List<Vertex> result = new ArrayList<>();
         for (Vertex v : board.getVertices().values()) {
@@ -120,9 +102,6 @@ final class BotSupport {
         return result;
     }
 
-    /**
-     * Возвращает список всех свободных узлов, на которых игрок может построить поселение прямо сейчас.
-     */
     static List<Vertex> getAvailableSettlementVertices(Board board, int playerId) {
         List<Vertex> result = new ArrayList<>();
         for (Vertex v : board.getVertices().values()) {
@@ -135,9 +114,7 @@ final class BotSupport {
         return result;
     }
 
-    /**
-     * Возвращает список всех свободных рёбер, к которым игрок может присоединить новую дорогу.
-     */
+
     static List<Edge> getAvailableRoadEdges(Board board, int playerId) {
         List<Edge> result = new ArrayList<>();
         for (Edge e : board.getEdges().values()) {
@@ -148,10 +125,7 @@ final class BotSupport {
         return result;
     }
 
-    /**
-     * Выбирает сброс половины карт при выпадении 7, стараясь сохранить ресурсы,
-     * имеющие наибольший приоритет для текущей стратегии.
-     */
+
     static Move chooseSmartDiscard(Player player, Comparator<Resource> keepPriorityComparator) {
         int remaining = player.getTotalCards() / 2;
         Map<Resource, Integer> discard = new EnumMap<>(Resource.class);
@@ -172,10 +146,7 @@ final class BotSupport {
         return new Move.DiscardCards(player.getId(), discard);
     }
 
-    /**
-     * Выбирает оптимальный гекс для перемещения разбойника (блокируя соперников и не мешая себе)
-     * и определяет наиболее опасную жертву для кражи карты.
-     */
+
     static Move chooseSmartRobber(GameState state, int playerId) {
         Board board = state.getBoard();
         int currentHexId = board.getRobberHexId();
@@ -235,10 +206,7 @@ final class BotSupport {
         return candidates.get(0).getId();
     }
 
-    /**
-     * Оценивает, какой станет длина самой длинной дороги игрока, если он построит дорогу на {@code candidateEdgeId},
-     * без изменения состояния игрового поля.
-     */
+
     static int simulateLongestRoadWithEdge(Board board, int playerId, int candidateEdgeId) {
         Map<Integer, List<Edge>> adj = new LinkedHashMap<>();
         int count = 0;
@@ -293,9 +261,7 @@ final class BotSupport {
         return maxFromHere;
     }
 
-    /**
-     * Проверяет, принесёт ли постройка дороги на {@code candidateEdgeId} бонус «Самая длинная дорога» (+2 очка).
-     */
+
     static boolean wouldGainLongestRoad(GameState state, int playerId, int candidateEdgeId) {
         Board board = state.getBoard();
         Integer currentHolder = state.getLongestRoadPlayerId();

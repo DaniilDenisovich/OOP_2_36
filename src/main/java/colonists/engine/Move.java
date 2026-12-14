@@ -6,10 +6,6 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import java.util.Map;
 
-/**
- * Допустимое действие (ход) игрока в партии.
- * Аннотации Jackson обеспечивают полиморфную сериализацию всех вариантов хода в JSON.
- */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
 @JsonSubTypes({
         @JsonSubTypes.Type(value = Move.SetupSettlementAndRoad.class, name = "SetupSettlementAndRoad"),

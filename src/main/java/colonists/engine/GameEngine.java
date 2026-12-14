@@ -23,10 +23,8 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 
-/**
- * Игровой движок (конечный автомат правил игры «Колонизаторы»).
- * Валидирует ходы, обновляет состояние и возвращает список игровых событий без обращения к консоли.
- */
+
+
 public class GameEngine {
 
     public static final int DEFAULT_VICTORY_POINTS = 5;

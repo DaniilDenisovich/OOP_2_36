@@ -19,11 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Стратегия «По дефицитному ресурсу»: оценивает, каких ресурсов не хватает
- * в руке и в добыче с освоенных гексов, и направляет стартовую расстановку,
- * обмены, постройки и дороги на устранение ресурсного дефицита.
- */
+
 public class ScarceResourceStrategy implements BotStrategy {
 
     @Override
@@ -51,10 +47,7 @@ public class ScarceResourceStrategy implements BotStrategy {
         };
     }
 
-    /**
-     * Вычисляет индекс дефицита для каждого ресурса: учитывает нехватку карт
-     * для построек и низкую/нулевую доходность игрока по этому ресурсу на карте.
-     */
+
     public Map<Resource, Integer> calculateScarcityScores(Board board, Player player) {
         Map<Resource, Integer> productionPips = new EnumMap<>(Resource.class);
         for (Resource r : Resource.values()) {
@@ -112,7 +105,6 @@ public class ScarceResourceStrategy implements BotStrategy {
                                   Player player,
                                   int playerId,
                                   Map<Resource, Integer> scarcity) {
-        // 1. Строим новое поселение на узле, закрывающем самые дефицитные ресурсы и порты
         if (player.canAfford(BuildingType.SETTLEMENT.getCost())) {
             List<Vertex> availableVertices = BotSupport.getAvailableSettlementVertices(board, playerId);
             if (!availableVertices.isEmpty()) {
@@ -124,7 +116,6 @@ public class ScarceResourceStrategy implements BotStrategy {
             }
         }
 
-        // 2. Улучшаем до города то поселение, которое удвоит добычу самых дефицитных ресурсов
         if (player.canAfford(BuildingType.CITY.getCost())) {
             List<Vertex> settlements = BotSupport.getOwnedSettlements(board, playerId);
             if (!settlements.isEmpty()) {
@@ -136,13 +127,11 @@ public class ScarceResourceStrategy implements BotStrategy {
             }
         }
 
-        // 3. Вымениваем избыточный ресурс на самый дефицитный по лучшему курсу порта/банка
         Move tradeMove = chooseScarceResourceTrade(state, board, player, playerId, scarcity);
         if (tradeMove != null) {
             return tradeMove;
         }
 
-        // 4. Строим дорогу к узлу с дефицитными ресурсами или портом
         if (player.canAfford(BuildingType.ROAD.getCost())) {
             List<Edge> roadCandidates = BotSupport.getAvailableRoadEdges(board, playerId);
             if (!roadCandidates.isEmpty()) {
@@ -206,7 +195,6 @@ public class ScarceResourceStrategy implements BotStrategy {
             }
         }
 
-        // Бонус за разнообразие ресурсов на узле
         score += covered.size() * 12;
 
         PortType port = vertex.getPort();

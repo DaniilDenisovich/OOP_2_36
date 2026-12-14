@@ -13,10 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 
-/**
- * Сервис сериализации и десериализации состояния партии {@link GameState} в формат JSON
- * (в строку или в файл на диске) с использованием библиотеки Jackson.
- */
+
 public class GameStorage {
 
     private final ObjectMapper objectMapper;
@@ -27,12 +24,7 @@ public class GameStorage {
                 .enable(SerializationFeature.INDENT_OUTPUT);
     }
 
-    /**
-     * Сериализует состояние партии в отформатированную JSON-строку.
-     *
-     * @param state состояние партии
-     * @return JSON-представление состояния партии
-     */
+
     public String toJson(GameState state) {
         Objects.requireNonNull(state, "Состояние партии не может быть null");
         GameSnapshot snapshot = GameSnapshot.fromState(state);
@@ -43,12 +35,7 @@ public class GameStorage {
         }
     }
 
-    /**
-     * Восстанавливает состояние партии из JSON-строки.
-     *
-     * @param json JSON-строка со снимком партии
-     * @return восстановленное состояние {@link GameState}
-     */
+
     public GameState fromJson(String json) {
         Objects.requireNonNull(json, "JSON-строка не может быть null");
         try {
@@ -59,12 +46,6 @@ public class GameStorage {
         }
     }
 
-    /**
-     * Сохраняет состояние партии в JSON-файл по указанному пути.
-     *
-     * @param state    состояние партии
-     * @param filePath путь к выходному JSON-файлу
-     */
     public void saveToFile(GameState state, Path filePath) {
         Objects.requireNonNull(state, "Состояние партии не может быть null");
         Objects.requireNonNull(filePath, "Путь к файлу не может быть null");
@@ -79,12 +60,6 @@ public class GameStorage {
         }
     }
 
-    /**
-     * Загружает состояние партии из JSON-файла.
-     *
-     * @param filePath путь к JSON-файлу
-     * @return восстановленное состояние {@link GameState}
-     */
     public GameState loadFromFile(Path filePath) {
         Objects.requireNonNull(filePath, "Путь к файлу не может быть null");
         try {

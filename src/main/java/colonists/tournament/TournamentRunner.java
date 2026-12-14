@@ -18,11 +18,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/**
- * Турнирный движок для автоматического прогона серии партий между стратегиями ботов
- * в однопоточном или многопоточном ({@link ExecutorService}) режиме.
- * Гарантирует детерминированность и полное совпадение результатов между режимами.
- */
 public class TournamentRunner {
 
     public static final int DEFAULT_TOURNAMENT_GAMES = 100;
@@ -33,23 +28,11 @@ public class TournamentRunner {
     private final int victoryPointsToWin;
     private final int maxMovesPerGame;
 
-    /**
-     * Создаёт турнирный движок с классическим порогом победы (10 очков)
-     * и защитным лимитом 2500 ходов на партию.
-     *
-     * @param strategies список стратегий-участников (от 2 до 4)
-     */
+
     public TournamentRunner(List<BotStrategy> strategies) {
         this(strategies, DEFAULT_TOURNAMENT_VICTORY_POINTS, DEFAULT_MAX_MOVES_PER_GAME);
     }
 
-    /**
-     * Создаёт турнирный движок с настраиваемым порогом победы и лимитом ходов.
-     *
-     * @param strategies         список стратегий-участников (от 2 до 4)
-     * @param victoryPointsToWin целевое количество победных очков
-     * @param maxMovesPerGame    максимальное число ходов в одной партии
-     */
     public TournamentRunner(List<BotStrategy> strategies, int victoryPointsToWin, int maxMovesPerGame) {
         Objects.requireNonNull(strategies, "Список стратегий не может быть null");
         if (strategies.size() < 2 || strategies.size() > 4) {
@@ -67,13 +50,6 @@ public class TournamentRunner {
         this.maxMovesPerGame = maxMovesPerGame;
     }
 
-    /**
-     * Запускает турнир из {@code gamesCount} партий последовательно в одном потоке.
-     *
-     * @param baseSeed   базовое зерно генератора случайных чисел
-     * @param gamesCount количество партий в турнире
-     * @return упорядоченный список результатов всех партий
-     */
     public List<MatchResult> runSequential(long baseSeed, int gamesCount) {
         validateGamesCount(gamesCount);
         List<MatchResult> results = new ArrayList<>(gamesCount);
@@ -83,15 +59,6 @@ public class TournamentRunner {
         return results;
     }
 
-    /**
-     * Запускает турнир из {@code gamesCount} партий параллельно в пуле из {@code threadCount} потоков.
-     * Порядок результатов и исход каждой партии строго совпадают с {@link #runSequential(long, int)}.
-     *
-     * @param baseSeed    базовое зерно генератора случайных чисел
-     * @param gamesCount  количество партий в турнире
-     * @param threadCount количество рабочих потоков пула
-     * @return упорядоченный список результатов всех партий
-     */
     public List<MatchResult> runParallel(long baseSeed, int gamesCount, int threadCount) {
         validateGamesCount(gamesCount);
         if (threadCount <= 0) {
@@ -123,14 +90,6 @@ public class TournamentRunner {
         }
     }
 
-    /**
-     * Проигрывает одну изолированную партию с заданным индексом и {@code seed}.
-     * Стартовые места участников циклически сдвигаются в зависимости от {@code matchIndex}.
-     *
-     * @param matchIndex индекс партии
-     * @param seed       зерно случайных чисел
-     * @return результат сыгранной партии
-     */
     public MatchResult playSingleMatch(int matchIndex, long seed) {
         int count = strategies.size();
         List<BotStrategy> seatedStrategies = new ArrayList<>(count);
